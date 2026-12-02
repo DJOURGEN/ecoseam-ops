@@ -4,8 +4,53 @@ const LS='seamx_liderazgo_borradores_v1';
 const CRITERIOS=["Realiza o verifica la charla previa al trabajo.","Lidera y acompaña a su personal en la elaboración del IPERC continuo, brindando recomendaciones.","Verifica que el IPERC, PETS y permisos aplicables estén vigentes y correspondan a la tarea.","Confirma que el personal conoce los riesgos y controles críticos.","Verifica las competencias, autorizaciones y condiciones del personal asignado.","Confirma que los equipos, herramientas y EPP sean los adecuados y estén en condiciones seguras.","Verifica que la delimitación del área esté completa y el control de accesos.","Verifica que ninguna persona esté expuesta a una línea de fuego.","Distribuye funciones y responsabilidades antes de iniciar.","Comprueba que la secuencia de trabajo esté definida y sea comprendida por el equipo.","Mantiene comunicación efectiva con el personal durante la ejecución.","Interviene oportunamente ante actos o condiciones inseguras.","Detiene la actividad cuando identifica un riesgo no controlado.","No presiona al personal para acelerar trabajos omitiendo controles.","Se reforzó y empoderó a los trabajadores para detener trabajos inseguros.","Verifica nuevamente los riesgos cuando cambian las condiciones de trabajo.","Promueve el reporte de incidentes, cuasi accidentes y condiciones inseguras.","Corrige las desviaciones y evita normalizar prácticas inseguras."];
 const PRIORITARIOS=[3,4,7,12,13,15];
 let records=[],editing=null;
-function get(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
-function persist(){try{localStorage.setItem(LS,JSON.stringify(records));return true}catch(e){alert('No se pudo guardar el registro localmente.');return false}}
+let remote=[],remoteOwner=null,busy=false;
+function local(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
+function mine(r){return r.evaluator_login ? r.evaluator_login===APP.user?.login : String(r.evaluator||'').trim().toLowerCase()===String(APP.user?.name||'').trim().toLowerCase();}
+function get(){
+ const localRows=local().filter(r=>isEvaluator()?mine(r):String(r.supervisor_id)===String(APP.user?.id));
+ const shared=remoteOwner===APP.user?.id?remote:[];
+ const synced=new Set(shared.filter(r=>mine(r)).map(r=>r.clientId));
+ return [...shared,...localRows.filter(r=>!synced.has(r.id))];
+}
+function status(msg){const el=read('lead-sync-state');if(el)el.textContent=msg;}
+async function authorized(){
+ const client=window.seamxSignatureDb;if(!client||!APP.user?.id)return null;
+ const {data,error}=await client.auth.getUser();if(error||!data?.user?.id)return null;
+ const p=await client.from('usuarios').select('id,auth_user_id,activo').eq('id',APP.user.id).eq('activo',true).maybeSingle();
+ return !p.error&&p.data?.auth_user_id===data.user.id?client:null;
+}
+function mapped(r){const key=String(r.origen_cliente_key||''),clientId=key.includes(':')?key.slice(key.indexOf(':')+1):null,c=r.compromisos?.[0]||{};
+ return {id:'db-'+r.id,dbId:r.id,clientId,supervisor_id:r.supervisor_id,supervisor:r.supervisor_nombre,evaluator:r.evaluador_nombre,evaluator_login:r.evaluador_login,fecha:r.fecha,area:r.area,actividad:r.actividad,guardia:r.guardia,answers:Array.isArray(r.respuestas)?r.respuestas:[],points:Number(r.puntaje_obtenido),max:Number(r.puntaje_maximo),pct:Number(r.porcentaje)||0,crit:!!r.riesgo_critico,strengths:r.fortalezas,improve:r.oportunidades,commitment:c.texto,owner:c.responsable,due:c.fecha,next:r.fecha_proxima,verified:!!c.verificado,formato:r.fase,created:r.created_at};}
+async function syncHistory(){
+ if(busy||!APP.user?.id)return;
+ busy=true;const userId=APP.user.id;
+ try{
+ const client=await authorized();
+ if(!client){status('Historial centralizado: habilita tu sesión en el panel de firmas. Los borradores se conservan en este equipo.');return;}
+ let result=await client.functions.invoke('seamx-liderazgo-sync',{body:{op:'list'}});
+ if(result.error||!result.data?.ok)throw Error('No se pudo consultar Supabase');
+ if(APP.user?.id!==userId)return;
+ remoteOwner=userId;remote=(result.data.rows||[]).map(mapped);
+ let pending=0,uploaded=0;
+ if(isEvaluator()){
+ const keys=new Set(remote.filter(mine).map(r=>r.clientId));
+ for(const r of local().filter(mine)){
+ if(keys.has(r.id))continue;
+ const save=await client.functions.invoke('seamx-liderazgo-sync',{body:{...r,op:'save',formato:r.formato||'Formato histórico (criterios originales)'}});
+ if(save.error||!save.data?.ok)pending++;else uploaded++;
+ }
+ if(uploaded){result=await client.functions.invoke('seamx-liderazgo-sync',{body:{op:'list'}});if(!result.error&&result.data?.ok&&APP.user?.id===userId)remote=result.data.rows.map(mapped);}
+ }
+ status('Supabase: '+remote.length+' evaluaciones compartidas'+(pending?' · '+pending+' borradores pendientes de sincronizar':''));
+ if(APP.currentView==='liderazgo')window.seamxLeadRender?.();else if(APP.currentView==='opsdashboard')window.seamxLeadDashboard?.();
+ }catch(e){status('Sin conexión al historial centralizado. Se conservan los borradores.');console.warn('Liderazgo:',e.message);}
+ finally{busy=false;}
+}
+window.seamxLeadSync=syncHistory;
+window.addEventListener('online',syncHistory);
+setInterval(()=>{if(['liderazgo','opsdashboard'].includes(APP.currentView))syncHistory();},30000);
+function persist(){try{localStorage.setItem(LS,JSON.stringify([...local().filter(r=>!mine(r)),...records.filter(r=>!r.dbId&&mine(r))]));return true}catch(e){alert('No se pudo guardar el registro localmente.');return false}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function read(id){return document.getElementById(id)}
 function val(id){return read(id)?.value?.trim()||''}
@@ -40,13 +85,14 @@ async function setup(){
  const sTable=read('lead-supervisors')?.closest('.table-wrap');if(sTable)sTable.style.display=userOnly?'none':'';
  const recordList=read('lead-records')?.closest('.table-wrap');if(recordList)recordList.style.display=userOnly?'none':'';
  const privateIndicator=read('lead-private-indicator');if(privateIndicator)privateIndicator.style.display=userOnly?'block':'none';
- read('lead-access').style.display=isEvaluator()?'none':'block';if(!isEvaluator())read('lead-access').textContent='Resultados y retroalimentación de tu evaluación. Solo se muestran registros disponibles para este usuario en este dispositivo.';
+ read('lead-access').style.display=isEvaluator()?'none':'block';if(!isEvaluator())read('lead-access').textContent='Resultados y retroalimentación de tu evaluación. Se muestran tus evaluaciones autorizadas y sincronizadas.';
  if(!read('lead-criteria').children.length)read('lead-criteria').innerHTML=CRITERIOS.map((x,i)=>{
  const radios=['2','1','0','NA'].map(v=>'<label title="'+({2:'Cumple',1:'Cumple parcialmente',0:'No cumple',NA:'No aplica'}[v])+'"><input type="radio" name="lead-q'+i+'" value="'+v+'" onchange="seamxLeadScore()">'+(v==='NA'?'N/A':v)+'</label>').join('');
  return '<div class="lead-criterion" role="row"><span class="lead-n" role="cell">'+(i+1)+'</span><div class="lead-criterion-label" role="cell">'+esc(x)+(PRIORITARIOS.includes(i+1)?'<span class="lead-critical-label">Control prioritario</span>':'')+'</div><div class="lead-options" role="cell">'+radios+'</div><div role="cell"><input class="lead-note" id="lead-note-'+i+'" aria-label="Observación o evidencia del criterio '+(i+1)+'" placeholder="Observaciones / evidencia (obligatoria para 0, 1 o N/A)"></div></div>';
  }).join('');
+ if(!read('lead-sync-state')){const e=document.createElement('p');e.id='lead-sync-state';e.setAttribute('role','status');e.style.cssText='padding:10px;background:#eef6f0;color:#245237;font-size:12px';read('lead-kpis')?.before(e);}
  seamxLeadScore();seamxLeadRender();
- window.seamxLiderazgoFirmasRefresh?.();
+ window.seamxLiderazgoFirmasRefresh?.();await syncHistory();
 }
 function scoreInfo(){
  const answers=CRITERIOS.map((_,i)=>{const el=document.querySelector('input[name="lead-q'+i+'"]:checked');return el?{v:el.value,note:val('lead-note-'+i)}:null});
@@ -65,21 +111,14 @@ window.seamxLeadSave=async function(){
  if(!p.max)return alert('Debe existir al menos un criterio aplicable.');
  if(p.gaps.length)return alert('Justifica cada criterio con 0, 1 o N/A.');
  
- const newRec={firma_evaluador:val('lead-evaluator-signature')||read('lead-evaluator').textContent,firma_supervisor:val('lead-supervisor-signature'),id:editing||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),supervisor_id:id,supervisor:name,evaluator:read('lead-evaluator').textContent,fecha:val('lead-date'),area:val('lead-area'),actividad:val('lead-activity'),guardia:val('lead-shift'),fase:'Evaluación de campo',answers:p.answers,points:p.points,max:p.max,pct:p.pct,crit:false,action:'',strengths:val('lead-strengths'),improve:val('lead-improve'),commitment:val('lead-commitment'),owner:val('lead-owner'),due:val('lead-due'),next:val('lead-next'),verified:false,created:new Date().toISOString()};
- records=records.filter(r=>r.id!==newRec.id);records.push(newRec);
+ const newRec={formato:'HSE.FO.CMA.129 v.01',evaluator_login:APP.user.login,firma_evaluador:val('lead-evaluator-signature')||read('lead-evaluator').textContent,firma_supervisor:val('lead-supervisor-signature'),id:editing||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),supervisor_id:id,supervisor:name,evaluator:read('lead-evaluator').textContent,fecha:val('lead-date'),area:val('lead-area'),actividad:val('lead-activity'),guardia:val('lead-shift'),fase:'Evaluación de campo',answers:p.answers,points:p.points,max:p.max,pct:p.pct,crit:false,action:'',strengths:val('lead-strengths'),improve:val('lead-improve'),commitment:val('lead-commitment'),owner:val('lead-owner'),due:val('lead-due'),next:val('lead-next'),verified:false,created:new Date().toISOString()};
+ records=get().filter(r=>r.id!==newRec.id);records.push(newRec);
  if(!persist())return;
  editing=null;read('lead-form').querySelectorAll('input:not([type=radio]):not([type=checkbox]), textarea').forEach(el=>{if(el.id!=='lead-evaluator')el.value=''});read('lead-form').querySelectorAll('input[type=radio],input[type=checkbox]').forEach(el=>el.checked=false);read('lead-criteria').querySelectorAll('.lead-note').forEach(n=>n.value='');
  read('lead-date').value=date();read('lead-supervisor').value='';seamxLeadScore();seamxLeadRender();
- const client=window.seamxSignatureDb;
- if(!client){alert('Evaluación conservada localmente. Servicio de firmas no disponible.');return;}
- try{
- const session=await client.auth.getSession();
- if(!session.data?.session){alert('Evaluación conservada localmente. Verifica tu cuenta en el panel de firmas para enviarla.');return;}
- const result=await client.functions.invoke('seamx-liderazgo-sync',{body:newRec});
- if(result.error||!result.data?.ok)throw Error(result.data?.error||result.error?.message||'No sincronizada');
- alert('Evaluación guardada y enviada para firma.');
- window.seamxLiderazgoFirmasRefresh?.();
- }catch(e){alert('Evaluación conservada localmente; pendiente de sincronización: '+e.message);}
+ await syncHistory();
+ const saved=remoteOwner===APP.user?.id&&remote.some(r=>mine(r)&&r.clientId===newRec.id);
+ alert(saved?'Evaluación guardada en Supabase. La firma es un proceso posterior.':'Borrador protegido en este equipo. Habilita tu sesión del panel de firmas para sincronizarlo.');
 
 };
 
@@ -95,7 +134,8 @@ window.seamxLeadRequestSignature=async function(id){
  if(owner.error||owner.data?.id!==APP.user?.id||!['admin','gerencia','jefatura'].includes(owner.data?.rol))
     return alert('La cuenta autenticada no coincide con quien inició sesión.');
  if(!confirm('¿Enviar esta evaluación al supervisor para que la revise y firme personalmente?'))return;
- const payload={id:r.id,supervisor_id:r.supervisor_id,fecha:r.fecha,area:r.area,
+ if(r.dbId&&(!mine(r)||!r.clientId))return alert('La solicitud debe emitirla el evaluador original.');
+ const payload={id:r.clientId||r.id,supervisor_id:r.supervisor_id,fecha:r.fecha,area:r.area,
     actividad:r.actividad,guardia:r.guardia||'',answers:r.answers,
     strengths:r.strengths||'',improve:r.improve||'',commitment:r.commitment||'',
     owner:r.owner||'',due:r.due||'',next:r.next||''};
@@ -107,14 +147,15 @@ window.seamxLeadRequestSignature=async function(id){
 };
 window.seamxLeadView=function(id){
  const r=get().find(x=>String(x.id)===String(id));if(!r)return alert('Evaluación no encontrada');
- const lines=['Supervisor: '+r.supervisor,'Fecha: '+r.fecha,'Área: '+r.area,'Actividad: '+r.actividad,'Resultado: '+Number(r.pct).toFixed(1)+'%','Fortalezas: '+(r.strengths||'—'),'Oportunidades: '+(r.improve||'—'),'Compromiso: '+(r.commitment||'—')];
- (r.answers||[]).forEach((a,i)=>lines.push((i+1)+'. '+CRITERIOS[i]+' — '+(a?.v||'—')+(a?.note?' | '+a.note:'')));
+ const lines=['Formato: '+(r.formato||'Histórico; criterios originales'),'Supervisor: '+r.supervisor,'Fecha: '+r.fecha,'Área: '+r.area,'Actividad: '+r.actividad,'Resultado: '+Number(r.pct).toFixed(1)+'%','Fortalezas: '+(r.strengths||'—'),'Oportunidades: '+(r.improve||'—'),'Compromiso: '+(r.commitment||'—')];
+ (r.answers||[]).forEach((a,i)=>lines.push((i+1)+'. '+(r.formato==='HSE.FO.CMA.129 v.01'?CRITERIOS[i]:'Criterio original '+(i+1))+' — '+(a?.v||'—')+(a?.note?' | '+a.note:'')));
  const dlg=document.getElementById('seamx-lead-detail')||document.createElement('dialog');dlg.id='seamx-lead-detail';dlg.style.cssText='max-width:min(900px,92vw);max-height:86vh;overflow:auto;padding:22px;border:1px solid #8caf9b;background:#fff;color:#17432d';if(!dlg.parentNode)document.body.appendChild(dlg);
  dlg.innerHTML='<h2>Evaluación de liderazgo</h2><pre style="white-space:pre-wrap;font:13px/1.6 system-ui">'+esc(lines.join('\n'))+'</pre><button type="button">Cerrar</button>';dlg.querySelector('button').onclick=()=>dlg.close();dlg.showModal();
 };
 window.seamxLeadEdit=function(id){
  if(!isEvaluator())return alert('Solo Gerencia, Jefatura y Administración pueden editar');
  const r=get().find(x=>String(x.id)===String(id));if(!r)return alert('Evaluación no encontrada');
+ if(r.dbId)return alert('Registro centralizado: edición bloqueada para conservar la trazabilidad.');
  editing=r.id;
  const fields={'lead-date':r.fecha,'lead-area':r.area,'lead-activity':r.actividad,'lead-shift':r.guardia,'lead-strengths':r.strengths,'lead-improve':r.improve,'lead-commitment':r.commitment,'lead-owner':r.owner,'lead-due':r.due,'lead-next':r.next,'lead-evaluator-signature':r.firma_evaluador,'lead-supervisor-signature':r.firma_supervisor};
  Object.entries(fields).forEach(([k,v])=>{const el=read(k);if(el)el.value=v||''});
@@ -126,13 +167,14 @@ window.seamxLeadEdit=function(id){
 window.seamxLeadDelete=function(id){
  if(!['admin','gerencia','jefatura'].includes(APP.user?.role))return alert('No tienes permiso para eliminar evaluaciones.');
  const r=get().find(x=>String(x.id)===String(id));if(!r)return alert('No se encontró la evaluación.');
+ if(r.dbId)return alert('Registro centralizado: eliminación bloqueada para conservar la trazabilidad.');
  if(!confirm('¿Eliminar la evaluación de '+r.supervisor+' del '+r.fecha+'? Esta acción no se puede deshacer en este navegador.'))return;
  records=get().filter(x=>String(x.id)!==String(id));
  if(!persist())return;
  if(editing===id)editing=null;
  seamxLeadRender();
 };
-window.seamxLeadVerify=function(id){if(!isEvaluator())return;const x=records.find(r=>r.id===id);if(!x)return;if(!x.commitment)return alert('No existe compromiso asociado.');if(!confirm('¿Se verificó la implementación efectiva del compromiso en campo?'))return;x.verified=true;x.verifiedAt=new Date().toISOString();persist();seamxLeadRender()};
+window.seamxLeadVerify=function(id){if(!isEvaluator())return;const x=records.find(r=>r.id===id);if(!x)return;if(x.dbId)return alert('La verificación centralizada aún no está habilitada.');if(!x.commitment)return alert('No existe compromiso asociado.');if(!confirm('¿Se verificó la implementación efectiva del compromiso en campo?'))return;x.verified=true;x.verifiedAt=new Date().toISOString();persist();seamxLeadRender()};
 function grouped(){const map={};records.forEach(r=>{const n=r.supervisor||'Sin identificar';(map[n]??=[]).push(r)});return Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0]))}
 window.seamxLeadRender=function(){
  records=get();
@@ -141,7 +183,7 @@ window.seamxLeadRender=function(){
  const source=records;records=visible;
  const n=records.length,pending=records.filter(r=>r.commitment&&!r.verified).length,critical=records.filter(r=>r.crit&&!r.verified).length,avg=n?records.reduce((t,r)=>t+Number(r.pct||0),0)/n:null;
  read('lead-kpis').innerHTML=[['Evaluaciones',n],['Promedio',avg===null?'—':avg.toFixed(1)+'%'],['Compromisos pendientes',pending],['Críticos sin verificar',critical]].map(([l,v])=>'<div class="lead-kpi"><small>'+l+'</small><b>'+v+'</b></div>').join('');
- tbl.innerHTML=grouped().map(([name,a])=>{a.sort((x,y)=>x.fecha.localeCompare(y.fecha));const first=a[0],last=a[a.length-1],improvement=last.pct-first.pct,pending=a.filter(x=>x.commitment&&!x.verified).length,cr=a.filter(x=>x.crit&&!x.verified).length;return '<tr><td>'+esc(name)+'</td><td>'+a.length+'</td><td>'+last.pct.toFixed(1)+'%</td><td>'+(a.length>1?(improvement>=0?'+':'')+improvement.toFixed(1)+' pp':'—')+'</td><td>'+pending+'</td><td>'+cr+'</td></tr>'}).join('')||'<tr><td colspan="6">No existen evaluaciones registradas en este navegador.</td></tr>';
+ tbl.innerHTML=grouped().map(([name,a])=>{a.sort((x,y)=>x.fecha.localeCompare(y.fecha));const first=a[0],last=a[a.length-1],improvement=last.pct-first.pct,pending=a.filter(x=>x.commitment&&!x.verified).length,cr=a.filter(x=>x.crit&&!x.verified).length;return '<tr><td>'+esc(name)+'</td><td>'+a.length+'</td><td>'+last.pct.toFixed(1)+'%</td><td>'+(a.length>1?(improvement>=0?'+':'')+improvement.toFixed(1)+' pp':'—')+'</td><td>'+pending+'</td><td>'+cr+'</td></tr>'}).join('')||'<tr><td colspan="6">No hay evaluaciones disponibles. Revisa el estado de sincronización.</td></tr>';
  read('lead-records').innerHTML=records.slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(r=>'<tr><td>'+esc(r.fecha)+'</td><td>'+esc(r.supervisor)+'</td><td>'+r.pct.toFixed(1)+'%</td><td>'+esc(r.commitment||'—')+'</td><td>'+(r.verified?'Verificado':r.commitment&&isEvaluator()?'<button class="lead-btn-alt" onclick="seamxLeadVerify(\''+esc(r.id)+'\')">Verificar en campo</button>':'—')+' <button class="lead-btn-alt" onclick="seamxLeadView(\''+esc(r.id)+'\')">Ver</button> '+(isEvaluator()?'<button class="lead-btn-alt" onclick="seamxLeadEdit(\''+esc(r.id)+'\')">Editar</button>':'')+(isEvaluator()?'<button class="lead-btn-alt" style="color:#a83232" onclick="seamxLeadDelete(\''+esc(r.id)+'\')">Eliminar</button>':'')+'</td></tr>').join('')||'<tr><td colspan="5">Sin registros</td></tr>';
  if(isEvaluator()){
    read('lead-records')?.querySelectorAll('tr').forEach((tr,i)=>{
@@ -224,14 +266,14 @@ window.seamxLeadDashboard = function(){
 
  const count = evaluations.length;
  const average = count ? evaluations.reduce((sum,r)=>sum+Number(r.pct || 0),0)/count : null;
- const indicators = [['Evaluaciones locales',count],['Promedio',average === null ? '—' : average.toFixed(1)+'%']];
+ const indicators = [['Evaluaciones disponibles',count],['Promedio',average === null ? '—' : average.toFixed(1)+'%']];
  if(evaluator)indicators.push(
   ['Compromisos pendientes',evaluations.filter(r=>r.commitment && !r.verified).length],
   ['Críticas sin verificar',evaluations.filter(r=>r.crit && !r.verified).length]);
  kpis.innerHTML = indicators.map(([label,value])=>'<div class="lead-kpi"><small>'+label+'</small><b>'+value+'</b></div>').join('');
 
  const scores = CRITERIOS.map((_,index)=>{
-  const values = evaluations.map(r=>dashboardScore(r.answers?.[index]?.v)).filter(v=>v !== null);
+  const values = evaluations.filter(r=>r.formato==='HSE.FO.CMA.129 v.01').map(r=>dashboardScore(r.answers?.[index]?.v)).filter(v=>v !== null);
   return values.length ? values.reduce((sum,value)=>sum+value,0)/values.length : null;
  });
  const hasScores = scores.some(score=>score !== null);
@@ -239,10 +281,10 @@ window.seamxLeadDashboard = function(){
  criteria.replaceChildren();
  if(!hasScores){
   note.textContent = count ? 'Las evaluaciones de esta selección no tienen puntuaciones por criterio.' :
-   'No hay evaluaciones de esta selección guardadas en este navegador.';
+   'No hay evaluaciones de esta selección disponibles.';
   return;
  }
- note.textContent = 'Promedio por criterio en escala de 0 a 2. Excluye N/A. Datos guardados en este navegador.';
+ note.textContent = 'Promedio por criterio en escala de 0 a 2. Excluye N/A. Historial compartido y borradores pendientes.';
  const scoreText = value=>value === null ? 'Sin datos' : value.toLocaleString('es-PE',{maximumFractionDigits:2});
  criteria.innerHTML = CRITERIOS.map((criterion,index)=>
   '<tr><th scope="row">C'+(index+1)+' · '+esc(criterion)+'</th><td>'+scoreText(scores[index])+'</td></tr>').join('');

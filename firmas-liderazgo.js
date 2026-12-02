@@ -77,6 +77,7 @@ async function linkCurrentUserAuth(){
     }
     if(by('seamx-auth-firma-password'))by('seamx-auth-firma-password').value='';
     await refresh();
+    window.seamxLeadSync?.();
   }catch(e){
     if(msg)msg.textContent=e?.message||'No se pudo verificar tu identidad.';
   }finally{if(btn)btn.disabled=false;}

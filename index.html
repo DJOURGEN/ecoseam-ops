@@ -1999,7 +1999,7 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
                 <button class="occ-plan-tool" type="button" title="Restablecer vista" onclick="resetOcupabilidadPlano()">↺</button>
               </div>
             </div>
-            <div class="occ-plan-note"><span>Arrastra el plano con la mano. Usa la rueda del mouse para zoom; en celular usa dos dedos. Toca una zona para abrir el detalle.</span><span class="occ-plan-badge">7 categorías operativas</span></div>
+            <div class="occ-plan-note"><span>Arrastra el plano con la mano. Usa la rueda del mouse para zoom; en celular usa dos dedos. Toca una zona para abrir el detalle.</span><span class="occ-plan-badge">6 zonas operativas</span></div>
           </div>
 
           <div class="card occ-area-summary-card">
@@ -2099,7 +2099,7 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
 <!-- LIDERAZGO PREVENTIVO -->
 <div id="view-liderazgo" style="display:none">
   <section id="seamx-signature-panel" class="card" style="padding:18px;margin:0 0 16px;border-left:4px solid #197968"><h3 style="margin:0 0 10px;color:#176e66">Firma electrónica de evaluaciones</h3><p style="margin:0 0 12px;line-height:1.55">Las solicitudes de conformidad se habilitan mediante una sesión personal autenticada. Las firmas no se aplican automáticamente.</p><div id="seamx-signature-status" role="status" style="margin-bottom:10px"></div><div id="seamx-signature-actions"></div><div id="seamx-signature-pending"></div></section>
-  <div class="page-header seamx-lead-title"><div><div class="seamx-lead-code">ECOSEAM <span>HSE.LI.CMA.07 · Versión 01 · 24/10/2026</span></div><div class="page-title">ANEXO 1. LISTA DE VERIFICACIÓN DE LIDERAZGO Y ACOMPAÑAMIENTO EN CAMPO</div><div class="page-subtitle">Objetivo: evaluar el liderazgo visible, la conducta preventiva y la capacidad del supervisor para garantizar actividades bajo condiciones seguras. Compañía Minera Antamina.</div></div></div>
+  <div class="page-header seamx-lead-title"><div><div class="seamx-lead-code">ECOSEAM <span>HSE.FO.CMA.129 · Versión 01</span></div><div class="page-title">CHECK LIST DE VERIFICACIÓN DE LIDERAZGO Y ACOMPAÑAMIENTO EN CAMPO</div><div class="page-subtitle">Objetivo: evaluar el liderazgo visible, la conducta preventiva y la capacidad del supervisor para garantizar actividades bajo condiciones seguras. Compañía Minera Antamina.</div></div></div>
   <div class="lead-tabs"><button onclick="document.getElementById('lead-eval-tab').hidden=false;document.getElementById('lead-report-tab').hidden=true">Evaluar en campo</button><button onclick="document.getElementById('lead-eval-tab').hidden=true;document.getElementById('lead-report-tab').hidden=false;seamxLeadRender()">Seguimiento</button><button onclick="seamxLeadPrint()">Imprimir / Guardar PDF</button><button onclick="seamxLeadExport()">Exportar respaldo</button></div>
   <div id="lead-access" style="display:none;padding:16px;background:#fff;border:1px solid #d1dfd3">Los registros de evaluación están reservados para jefatura y gerencia.</div>
   <div id="lead-eval-tab"><div id="lead-form">
@@ -3293,7 +3293,7 @@ function getGoogleSheetsSettings(){
     url: localStorage.getItem('ecoseam_sheets_url') || GOOGLE_SHEETS_SYNC_URL_DEFAULT,
     token: localStorage.getItem('ecoseam_sheets_token') || GOOGLE_SHEETS_SYNC_TOKEN_DEFAULT,
     sheet: localStorage.getItem('ecoseam_sheets_activities_sheet') || 'Actividades',
-    movementSheet: localStorage.getItem('seamx_sheets_movements_sheet') || 'Movimientos_material'
+    movementSheet: localStorage.getItem('seamx_sheets_movements_sheet') || 'Base de datos'
   };
 }
 
@@ -4151,6 +4151,7 @@ async function doLogin() {
     document.getElementById('login-pass').value = '';
   }
 
+  if(navigator.onLine&&window.seamxSignatureDb&&userMatch.auth_user_id){try{const email=loginInput==='admin'?'admin@ecoseam.com.pe':'seamx-'+userMatch.id+'@ecoseam.com.pe';const result=await window.seamxSignatureDb.auth.signInWithPassword({email,password:passInput});if(result.data?.user&&result.data.user.id!==userMatch.auth_user_id)await window.seamxSignatureDb.auth.signOut({scope:'local'});}catch(e){console.warn('Sesión compartida no disponible');}}
   await loadAllData();
   setupUI();
   startPatiosAutoRefresh();
@@ -4163,6 +4164,7 @@ function doLogout() {
   Object.keys(sessionStorage).filter(k=>k.startsWith(SESSION_KEYS.scrollPrefix)).forEach(k=>sessionStorage.removeItem(k));
   history.replaceState(null,'',location.pathname+location.search);
   APP.user = null;
+  window.seamxSignatureDb?.auth.signOut({scope:'local'}).catch(()=>{});
   window.seamxLeadDashboard?.();
   document.getElementById('page-app').style.display = 'none';
   document.getElementById('page-login').style.display = 'flex';
@@ -5032,7 +5034,7 @@ let OCC_SELECTED_AREA_ID='zona1';
 const OCC_BASE_DATE='2026-11-03';
 const OCC_LIMIT=0.40;
 /*
-  Las 11 zonas físicas originales se consolidan en 7 categorías operativas.
+  Las 11 zonas físicas originales se consolidan en 6 zonas operativas.
   Se conserva la suma total/base de m² para que Centro de Comando, forecast,
   entrega de guardia y reportes lean la misma estructura actualizada.
 */
@@ -5297,7 +5299,7 @@ function openEvacuacionModal(id=null){
 function updateEvacuacionPreview(){
   const area=getOccAreaById(document.getElementById('occ-evac-area')?.value),tn=Number(document.getElementById('occ-evac-toneladas')?.value||0),box=document.getElementById('occ-evac-preview');if(!box)return;
   if(!area||!Number.isFinite(tn)||tn<=0){box.textContent='Selecciona el área e ingresa las toneladas para calcular los m² liberados.';return;}
-  const factor=area.id==='chatarra_liviana'?inferOccProfileFromIngreso({descripcion:document.getElementById('occ-evac-descripcion')?.value||''}).factor:area.factor;
+  const factor=inferOccProfileFromIngreso({areaId:area.id,descripcion:document.getElementById('occ-evac-descripcion')?.value||''}).factor;
   box.innerHTML=`La evacuación reducirá aproximadamente <strong>${(tn/factor).toFixed(2)} m²</strong> en <strong>${escapeHtml(area.short)}</strong>.`;
 }
 async function saveOcupabilidadEvacuacion(){
@@ -6721,6 +6723,7 @@ async function syncMovimientosFromGoogleSheets(options={}){
         tipo_vehiculo:sheetRowValue(row,['Tipo_vehiculo','Tipo de vehículo','Vehículo','Vehiculo']),
         placa:sheetRowValue(row,['Placa']).toUpperCase(),
         patio_recepcion:sheetRowValue(row,['Patio_recepcion','Patio recepción','Patio de recepción','Patio']),
+        area_ocupabilidad:(()=>{const z=sheetRowValue(row,['Zona','Área ocupabilidad','area_ocupabilidad']).match(/zona[\s_-]*([1-6])/i);return z?'zona'+z[1]:null;})(),
         empresa:sheetRowValue(row,['Empresa']),
         peso_tn:peso,
         procedencia:sheetRowValue(row,['Procedencia','Origen']),
@@ -6730,7 +6733,7 @@ async function syncMovimientosFromGoogleSheets(options={}){
       };
       // Evitar alterar campos operativos que no estén presentes en la hoja fuente.
       if(old){
-        const correction={id:old.id,fecha:record.fecha};
+        const correction={id:old.id,fecha:record.fecha};if(record.area_ocupabilidad)correction.area_ocupabilidad=record.area_ocupabilidad;
         for(const [field,aliases] of Object.entries({subclase:['Subclase','Sub clase'],clase:['Clase'],tipo_residuo:['Tipo_residuo','Tipo de residuo','Residuo'],descripcion:['Descripción','Descripcion','Material','Detalle'],peso_tn:['Peso_tn','Peso (tn)','Peso','Toneladas','Tn'],patio_recepcion:['Patio_recepcion','Patio recepción','Patio de recepción','Patio'],placa:['Placa'],empresa:['Empresa'],procedencia:['Procedencia','Origen'],gerencia:['Gerencia'],tipo_vehiculo:['Tipo_vehiculo','Tipo de vehículo','Vehículo','Vehiculo'],hora_inicio:['Hora_inicio','Hora inicio','Hora de ingreso','Ingreso','Inicio'],hora_fin:['Hora_fin','Hora fin','Hora de salida','Salida','Fin']})){
           const sourceValue=sheetRowValue(row,aliases);
           if(sourceValue!==null&&sourceValue!==undefined&&String(sourceValue).trim()!=='')correction[field]=record[field];
@@ -7710,8 +7713,8 @@ async function seamxSafeAnalyze(){
  finally{seamxSafe.busy=false}
 }
 </script>
-<script src="liderazgo.js?v=20261202-formato129"></script>
-<script src="firmas-liderazgo.js"></script>
+<script src="liderazgo.js?v=20261202-sync3"></script>
+<script src="firmas-liderazgo.js?v=20261202-sync3"></script>
 <script src="seamx-extras.js?v=20261103-fix-runtime-v1"></script>
 <script defer src="seamx-ac07.js?v=20261030-formulario-sincache-v5"></script>
 <style>
