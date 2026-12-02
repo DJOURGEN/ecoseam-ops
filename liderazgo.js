@@ -1,26 +1,7 @@
 (function(){
 'use strict';
 const LS='seamx_liderazgo_borradores_v1';
-const CRITERIOS=[
-'El supervisor está presente y conoce la actividad que se ejecutará.',
-'Realiza o verifica la charla previa al trabajo.',
-'Verifica que IPERC, PETS y permisos estén vigentes y correspondan a la tarea.',
-'Confirma que el personal conoce los riesgos y controles críticos.',
-'Verifica las competencias, autorizaciones y condiciones del personal asignado.',
-'Confirma que equipos, herramientas y EPP sean adecuados y seguros.',
-'Verifica la delimitación del área y el control de accesos.',
-'Distribuye funciones y responsabilidades antes de iniciar.',
-'Comprueba que la secuencia de trabajo esté definida y comprendida.',
-'Mantiene comunicación efectiva con el personal durante la ejecución.',
-'Escucha y atiende alertas o preocupaciones de los trabajadores.',
-'Interviene oportunamente ante actos o condiciones inseguras.',
-'Detiene la actividad cuando identifica un riesgo no controlado.',
-'No presiona al personal para acelerar trabajos omitiendo controles.',
-'Verifica nuevamente los riesgos cuando cambian las condiciones de trabajo.',
-'Promueve el reporte de incidentes, cuasi accidentes y condiciones inseguras.',
-'Corrige desviaciones y evita normalizar prácticas inseguras.',
-'Verifica orden, limpieza y cierre seguro de la actividad.'
-];
+const CRITERIOS=["Realiza o verifica la charla previa al trabajo.","Lidera y acompaña a su personal en la elaboración del IPERC continuo, brindando recomendaciones.","Verifica que el IPERC, PETS y permisos aplicables estén vigentes y correspondan a la tarea.","Confirma que el personal conoce los riesgos y controles críticos.","Verifica las competencias, autorizaciones y condiciones del personal asignado.","Confirma que los equipos, herramientas y EPP sean los adecuados y estén en condiciones seguras.","Verifica que la delimitación del área esté completa y el control de accesos.","Verifica que ninguna persona esté expuesta a una línea de fuego.","Distribuye funciones y responsabilidades antes de iniciar.","Comprueba que la secuencia de trabajo esté definida y sea comprendida por el equipo.","Mantiene comunicación efectiva con el personal durante la ejecución.","Interviene oportunamente ante actos o condiciones inseguras.","Detiene la actividad cuando identifica un riesgo no controlado.","No presiona al personal para acelerar trabajos omitiendo controles.","Se reforzó y empoderó a los trabajadores para detener trabajos inseguros.","Verifica nuevamente los riesgos cuando cambian las condiciones de trabajo.","Promueve el reporte de incidentes, cuasi accidentes y condiciones inseguras.","Corrige las desviaciones y evita normalizar prácticas inseguras."];
 const PRIORITARIOS=[3,4,7,12,13,15];
 let records=[],editing=null;
 function get(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
@@ -75,7 +56,7 @@ function scoreInfo(){
  return{answers,points,max,pct,gaps};
 }
 window.seamxLeadScore=function(){const p=scoreInfo(),out=read('lead-score');if(out)out.textContent=p.pct===null?'Sin puntuación':p.points+' / '+p.max+' · '+p.pct.toFixed(1)+'%';const state=read('lead-level');if(state)state.textContent=p.pct===null?'Pendiente':p.pct>=90?'Satisfactorio':p.pct>=80?'Con oportunidades de mejora':'Requiere plan de mejora'};
-window.seamxLeadSave=function(){
+window.seamxLeadSave=async function(){
  if(!isEvaluator())return alert('Solo Gerencia, Jefatura y Administración pueden realizar evaluaciones.');
  const supervisor=read('lead-supervisor'),id=supervisor.value,name=supervisor.selectedOptions[0]?.dataset.name||'';
  const p=scoreInfo();
@@ -89,7 +70,17 @@ window.seamxLeadSave=function(){
  if(!persist())return;
  editing=null;read('lead-form').querySelectorAll('input:not([type=radio]):not([type=checkbox]), textarea').forEach(el=>{if(el.id!=='lead-evaluator')el.value=''});read('lead-form').querySelectorAll('input[type=radio],input[type=checkbox]').forEach(el=>el.checked=false);read('lead-criteria').querySelectorAll('.lead-note').forEach(n=>n.value='');
  read('lead-date').value=date();read('lead-supervisor').value='';seamxLeadScore();seamxLeadRender();
- alert('Evaluación guardada como registro local. Aún no está sincronizada entre dispositivos.');
+ const client=window.seamxSignatureDb;
+ if(!client){alert('Evaluación conservada localmente. Servicio de firmas no disponible.');return;}
+ try{
+ const session=await client.auth.getSession();
+ if(!session.data?.session){alert('Evaluación conservada localmente. Verifica tu cuenta en el panel de firmas para enviarla.');return;}
+ const result=await client.functions.invoke('seamx-liderazgo-sync',{body:newRec});
+ if(result.error||!result.data?.ok)throw Error(result.data?.error||result.error?.message||'No sincronizada');
+ alert('Evaluación guardada y enviada para firma.');
+ window.seamxLiderazgoFirmasRefresh?.();
+ }catch(e){alert('Evaluación conservada localmente; pendiente de sincronización: '+e.message);}
+
 };
 
 
