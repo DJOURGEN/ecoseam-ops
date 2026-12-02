@@ -3553,13 +3553,22 @@ function dbSeguridadIntentoToApp(row){
   return {id:row.id,preguntaId:Number(row.pregunta_id),usuarioLogin:row.usuario_login||'',correcto:Boolean(row.correcto),puntos:Number(row.puntos||0),erroresPrevios:Number(row.errores_previos||0),respuesta:Number(row.respuesta),tiempoRespuesta:Number(row.tiempo_respuesta||0),fechaReto:row.fecha_reto||'',createdAt:row.created_at||''};
 }
 
+async function seamxReadAllRows(table){
+  const rows=[]; const pageSize=500;
+  for(let offset=0;;offset+=pageSize){
+    const result=await db.from(table).select('*').order('fecha',{ascending:false}).order('id',{ascending:false}).range(offset,offset+pageSize-1);
+    if(result.error)return {data:null,error:result.error};
+    const page=result.data||[];rows.push(...page);
+    if(page.length<pageSize)return {data:rows,error:null};
+  }
+}
 async function loadAllDataOnline() {
   const [actRes, restRes, userRes, movRes, occEvacRes, coproRes, coproMovRes, segDocRes, segFragRes, segQRes, segTryRes, progRes, handPendRes, handHeadRes, handRecvRes, maintRes] = await Promise.all([
     db.from('actividades').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }),
     db.from('restricciones').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }),
     db.from('usuarios').select('*').order('id', { ascending: true }),
-    db.from('movimientos_material').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }),
-    db.from('evacuaciones_excel').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }),
+    seamxReadAllRows('movimientos_material'),
+    seamxReadAllRows('evacuaciones_excel'),
     db.from('coproductos').select('*').order('id', { ascending: false }),
     db.from('movimientos_coproductos').select('*').order('fecha', { ascending: false }).order('id', { ascending: false }),
     db.from('seguridad_documentos').select('*').eq('activo',true).order('created_at',{ascending:false}),
@@ -3646,7 +3655,7 @@ async function loadAllData(){
 setInterval(async()=>{
   if(!navigator.onLine||APP.currentView!=='ocupabilidad')return;
   try{
-    const {data,error}=await db.from('evacuaciones_excel').select('*').order('fecha',{ascending:false}).order('id',{ascending:false});
+    const {data,error}=await seamxReadAllRows('evacuaciones_excel');
     if(error)return;
     APP.data.ocupabilidadEvacuaciones=(data||[]).map(dbOcupabilidadEvacuacionToApp);
     renderOcupabilidad();
@@ -5099,7 +5108,7 @@ function calculateOcupabilidad(){
     const date=String(e.fecha||'').slice(0,10);
     if(!date||date<=OCC_BASE_DATE||!isEvacuacionPatio4388(e))return;
     // Cada línea única del Excel IDO se aplica una vez; no agrupar solo por ticket.
-    const unique=String(e.claveUnica||'').trim()||('registro:'+String(e.id??'')+'|'+date+'|'+String(e.descripcion||''));
+    const unique=e.id!=null?'registro:'+String(e.id):JSON.stringify([e.claveUnica,date,e.ticketBalanza,e.descripcion,e.toneladas,e.zonaCarga]);
     if(counted.has(unique))return;counted.add(unique);
     const inferred=inferOccProfileFromEvacuacion(e);
     const selected=e.areaId&&getOccAreaById(e.areaId);
@@ -6695,7 +6704,7 @@ async function syncMovimientosFromGoogleSheets(options={}){
     rows.forEach((row,index)=>{
       const externalId=sheetRowValue(row,['ID_Registro','ID Registro','ID_EXTERNO','ID SEAMX','ID','Código'])||`${cfg.movementSheet}-${index+2}`;
       const seamxId=String(externalId).match(/^SEAMX-(\d+)$/i);
-      if(seamxId&&(APP.data.movimientos||[]).some(m=>Number(m.id)===Number(seamxId[1]))){existingLocal++;return;}
+      const linkedLocal=seamxId?(APP.data.movimientos||[]).find(m=>Number(m.id)===Number(seamxId[1])):null;
       const fecha=parseSheetDate(sheetRowValue(row,['Fecha','Día']));
       const descripcion=sheetRowValue(row,['Descripción','Descripcion','Material','Detalle']);
       const peso=parseSheetNumber(sheetRowValue(row,['Peso_tn','Peso (tn)','Peso','Toneladas','Tn']));
@@ -6703,7 +6712,7 @@ async function syncMovimientosFromGoogleSheets(options={}){
       const inicio=parseSheetTime(sheetRowValue(row,['Hora_inicio','Hora inicio','Hora de ingreso','Ingreso','Inicio']));
       const fin=parseSheetTime(sheetRowValue(row,['Hora_fin','Hora fin','Hora de salida','Salida','Fin']));
       // Primero comparar el identificador original; después coincidencia unívoca de fecha, placa, peso y descripción.
-      const old=(APP.data.movimientos||[]).find(m=>String(m.externalId||'')===String(externalId)) || (()=>{
+      const old=linkedLocal || (APP.data.movimientos||[]).find(m=>String(m.externalId||'')===String(externalId)) || (()=>{
         const matches=(APP.data.movimientos||[]).filter(m=>m.fecha===fecha && sheetKey(m.placa)===sheetKey(sheetRowValue(row,['Placa'])) &&
           sheetKey(m.descripcion)===sheetKey(descripcion) && Math.abs(Number(m.peso||0)-peso)<0.00001);
         return matches.length===1?matches[0]:null;
@@ -6726,7 +6735,11 @@ async function syncMovimientosFromGoogleSheets(options={}){
       };
       // Evitar alterar campos operativos que no estén presentes en la hoja fuente.
       if(old){
-        const correction={id:old.id, subclase:record.subclase, clase:record.clase, tipo_residuo:record.tipo_residuo};
+        const correction={id:old.id,fecha:record.fecha};
+        for(const [field,aliases] of Object.entries({subclase:['Subclase','Sub clase'],clase:['Clase'],tipo_residuo:['Tipo_residuo','Tipo de residuo','Residuo'],descripcion:['Descripción','Descripcion','Material','Detalle'],peso_tn:['Peso_tn','Peso (tn)','Peso','Toneladas','Tn'],patio_recepcion:['Patio_recepcion','Patio recepción','Patio de recepción','Patio'],placa:['Placa'],empresa:['Empresa'],procedencia:['Procedencia','Origen'],gerencia:['Gerencia'],tipo_vehiculo:['Tipo_vehiculo','Tipo de vehículo','Vehículo','Vehiculo'],hora_inicio:['Hora_inicio','Hora inicio','Hora de ingreso','Ingreso','Inicio'],hora_fin:['Hora_fin','Hora fin','Hora de salida','Salida','Fin']})){
+          const sourceValue=sheetRowValue(row,aliases);
+          if(sourceValue!==null&&sourceValue!==undefined&&String(sourceValue).trim()!=='')correction[field]=record[field];
+        }
         corrections.push(correction);
         existingLocal++;
       } else records.push(record);
@@ -8059,6 +8072,28 @@ table{border-collapse:collapse}
  document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
  window.addEventListener('resize',close);
  setInterval(build,4000);build();
+})();
+</script>
+<style>
+#view-opsdashboard > :not(#seamx-powerbi-report){display:none!important}
+#seamx-powerbi-report{width:100%;min-width:0}
+#seamx-powerbi-report iframe{width:100%;height:calc(100dvh - 150px);min-height:420px;border:0;background:#fff;border-radius:8px}
+#seamx-powerbi-report .pbi-toolbar{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
+</style>
+<script>
+(function(){
+ const url="https://app.powerbi.com/reportEmbed?reportId=b7d17d5e-a1df-4bab-8d30-74c50addb099&autoAuth=true&ctid=aaea54ad-64be-40c7-9083-917ce7593473";
+ window.seamxRenderOpsDashboard=async function(){
+  const root=document.getElementById('view-opsdashboard');if(!root)return;
+  if(root.querySelector('#seamx-powerbi-report'))return;
+  const panel=document.createElement('section');panel.id='seamx-powerbi-report';
+  const toolbar=document.createElement('div');toolbar.className='pbi-toolbar';
+  for(const [label,href] of [['Abrir Power BI',url],['SharePoint','https://ecoseamadm.sharepoint.com/sites/Operaciones']]){
+    const a=document.createElement('a');a.textContent=label;a.href=href;a.target='_blank';a.rel='noopener noreferrer';toolbar.appendChild(a);
+  }
+  const frame=document.createElement('iframe');frame.title='Reporte operativo ambiental - Power BI';frame.src=url;frame.allowFullscreen=true;
+  panel.append(toolbar,frame);root.prepend(panel);
+ };
 })();
 </script></body>
 </html>
