@@ -2013,11 +2013,11 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
 
         <div class="card" style="padding:0">
           <div class="card-header" style="padding:18px 20px 0">
-            <div><div class="card-title">Evacuaciones automáticas · Excel IDO</div><div class="card-subtitle">SEAMX clasifica cada salida por descripción y descuenta automáticamente el área correspondiente del Patio 4388.</div></div>
+            <div><div class="card-title">Evacuaciones automáticas · Excel IDO</div><div class="card-subtitle">Seleccione la zona física de cada evacuación para descontar su área; la asignación manual prevalece sobre la detección automática.</div></div>
           </div>
           <div class="table-wrap">
             <table id="occ-auto-evac-table">
-              <thead><tr><th>Fecha</th><th>Clase</th><th>Subclase</th><th>Descripción</th><th>Zona de carga</th><th>Peso (tn)</th><th>Área detectada</th><th>m² liberados</th><th>Ticket</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Clase</th><th>Subclase</th><th>Descripción</th><th>Zona de carga</th><th>Peso (tn)</th><th>Área asignada</th><th>m² liberados</th><th>Ticket</th></tr></thead>
               <tbody id="tbody-ocupabilidad-evacuaciones"></tbody>
             </table>
           </div>
@@ -3483,7 +3483,8 @@ function dbOcupabilidadEvacuacionToApp(row){
   return {
     id: row.id,
     fecha: row.fecha ? String(row.fecha).slice(0,10) : '',
-    areaId: row.area_id || '',
+    areaId: row.area_manual || row.area_id || '',
+    manualArea: row.area_manual || '',
     clase: row.clase || '',
     subclase: row.subclase || '',
     tipoResiduo: row.tipo_residuo || '',
@@ -5065,11 +5066,18 @@ function inferOccProfileFromIngreso(m){
  else if(/coproduct|cobre|bronce|aluminio|inoxidable/.test(t)){id='zona1';factor=.5;}
  else if(/chancad|crusher|mantle|concav|bowl|spider|mainshaft|main\s*shaft|top\s*shell|middle\s*shell|bottom\s*shell/.test(t)){id='zona1';factor=.6;}
  else if(heavy){id='zona1';}
+ else if(/livian/.test(t)&&/metal|chatarra|fierro|acero/.test(t)&&!/no\s*metal/.test(t)){id='zona5';}
  if(z)id='zona'+z[1];
  return {area:getOccAreaById(id),factor,reason:id?'Zona física':'Zona pendiente de confirmar'};
 }
 function inferOccAreaFromIngreso(m){return inferOccProfileFromIngreso(m).area;}
-function inferOccProfileFromEvacuacion(e){return inferOccProfileFromIngreso(e);}
+function inferOccProfileFromEvacuacion(e){
+ const p=inferOccProfileFromIngreso(e),area=getOccAreaById(e.manualArea);
+ if(!area)return p;
+ const material=occMaterialText(e);
+ const known=/liner|linner|revestimiento|faja|correa transportadora|conveyor belt|jebe|caucho|manguera|goma|cono\s*ciclon|hdpe|polietileno|coproduct|cobre|bronce|aluminio|inoxidable|chancad|crusher|mantle|concav|bowl|spider|mainshaft|top\s*shell|middle\s*shell|bottom\s*shell/.test(material);
+ return {area,factor:known?p.factor:(area.id==='zona1'&&/pesad/.test(material)?p.factor:area.factor),reason:'Asignación manual'};
+}
 function inferOccAreaFromEvacuacion(e){return inferOccProfileFromEvacuacion(e).area;}
 function isEvacuacionPatio4388(e){const z=occNormalizeText(e?.zonaCarga||'');return /4388/.test(z);}
 
@@ -5104,8 +5112,7 @@ function calculateOcupabilidad(){
     // Cada línea única del Excel IDO se aplica una vez; no agrupar solo por ticket.
     const unique=e.id!=null?'registro:'+String(e.id):JSON.stringify([e.claveUnica,date,e.ticketBalanza,e.descripcion,e.toneladas,e.zonaCarga]);
     if(counted.has(unique))return;counted.add(unique);
-    const inferred=inferOccProfileFromEvacuacion(e);
-    const profile=inferred;
+    const profile=inferOccProfileFromEvacuacion(e);
     const area=profile.area,item=area?byId[area.id]:null,tn=Number(e.toneladas||0),factor=Number(profile.factor||area?.factor||0);
     if(!item||!Number.isFinite(tn)||tn<=0||factor<=0)return;
     const m2=tn/factor;
@@ -5335,6 +5342,21 @@ async function deleteOcupabilidadEvacuacion(id){
   }
   await loadAllData();showToast('Evacuación eliminada','warning');
 }
+async function saveOccManualArea(select){
+ if(!canEditOcupabilidad())return;
+ const id=select.dataset.occId,zone=select.value||null;
+ if(zone&&!getOccAreaById(zone))return;
+ const item=(APP.data.ocupabilidadEvacuaciones||[]).find(x=>String(x.id)===id);if(!item)return;
+ select.disabled=true;
+ try{
+  const client=window.seamxSignatureDb;const session=await client?.auth.getUser();
+  if(!session?.data?.user)throw Error('No hay sesión autorizada para guardar. Vuelve a iniciar sesión.');
+  const {data,error}=await client.from('evacuaciones_excel').update({area_manual:zone}).eq('id',id).select('id,area_manual').single();
+  if(error||!data)throw Error(error?.message||'No se guardó la zona');
+  item.manualArea=data.area_manual||'';item.areaId=item.manualArea;cacheAppData();renderOcupabilidad();showToast('Zona actualizada y ocupabilidad recalculada','success');
+ }catch(err){showToast('No se pudo guardar la zona: '+err.message,'error');renderOcupabilidadEvacuaciones();}
+ finally{select.disabled=false;}
+}
 let OCC_EVAC_VISIBLE=50;
 function showMoreOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE+=50;renderOcupabilidadEvacuaciones();}
 function collapseOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE=50;renderOcupabilidadEvacuaciones();document.getElementById('occ-auto-evac-table')?.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -5351,7 +5373,7 @@ function renderOcupabilidadEvacuaciones(){
       <td data-label="Descripción"><strong>${escapeHtml(e.descripcion||e.tipoResiduo||'—')}</strong></td>
       <td data-label="Zona de carga">${escapeHtml(e.zonaCarga||'Patio 4388')}</td>
       <td data-label="Peso (tn)"><strong>${tn.toFixed(3)}</strong></td>
-      <td data-label="Área detectada"><span class="occ-table-badge">${escapeHtml(area?.short||'Sin clasificar')}</span></td>
+      <td data-label="Área asignada">${canEditOcupabilidad() ? `<select aria-label="Zona de evacuación" class="filter-select" style="max-width:240px;width:100%" data-occ-id="${escapeHtml(e.id)}" onchange="saveOccManualArea(this)"><option value="" ${!e.manualArea?'selected':''}>Automática: ${escapeHtml(inferOccProfileFromIngreso({...e,areaId:''}).area?.name||'Sin clasificar')}</option>${OCC_AREAS.map(z=>`<option value="${z.id}" ${e.manualArea===z.id?'selected':''}>${escapeHtml(z.short)}</option>`).join('')}</select>` : `<span class="occ-table-badge">${escapeHtml(area?.short||'Sin clasificar')}</span>`}</td>
       <td data-label="m² liberados"><strong>${m2.toFixed(2)}</strong></td>
       <td data-label="Ticket">${escapeHtml(e.ticketBalanza||'—')}</td>
     </tr>`;
