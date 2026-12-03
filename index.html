@@ -1931,7 +1931,7 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
         <div class="card" style="padding:0">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Fecha</th><th>Estado</th><th>Patio recepción</th><th>Placa</th><th>Subclase</th><th>Clase</th><th>Residuo</th><th>Material</th><th>Vehículo</th><th>Empresa</th><th>Peso (tn)</th><th>Procedencia</th><th>Gerencia</th><th>Hora ingreso</th><th>Hora salida</th><th>Registrado por</th><th>Acciones</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Estado</th><th>Patio recepción</th><th>Placa</th><th>Subclase</th><th>Clase</th><th>Residuo</th><th>Material</th><th>Vehículo</th><th>Empresa</th><th>Peso (tn)</th><th>Procedencia</th><th>Gerencia</th><th>Hora ingreso</th><th>Hora salida</th><th>Registrado por</th></tr></thead>
               <tbody id="tbody-movimientos"></tbody>
             </table>
           </div>
@@ -2731,7 +2731,7 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
     </div>
     <div class="form-row">
       <div class="form-group"><label class="form-label">Hora de ingreso *</label><input class="form-control" id="mov-inicio" type="time"></div>
-      <div class="form-group"><label class="form-label">Hora de salida</label><input class="form-control" id="mov-fin" type="time"><div class="form-hint">Déjala vacía al registrar el ingreso. Luego usa “Marcar salida” en la tabla.</div></div>
+      <div class="form-group"><label class="form-label">Hora de salida</label><input class="form-control" id="mov-fin" type="time"><div class="form-hint">Déjala vacía si el vehículo todavía no ha salido.</div></div>
     </div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('modal-movimiento')">Cancelar</button><button class="btn btn-primary" onclick="saveMovimiento()">Guardar ingreso</button></div>
   </div>
@@ -4946,7 +4946,7 @@ async function saveMovimiento(){
   const query=id?db.from('movimientos_material').update(appMovimientoToDb(m)).eq('id',id):db.from('movimientos_material').insert([appMovimientoToDb(m)]);
   const {error}=await query;
   if(error){console.error(error);showToast('Error al guardar: '+(error.message||'revisa columnas y políticas de Supabase'),'error');return;}
-  closeModal('modal-movimiento'); await loadAllData(); showToast(id?'Ingreso actualizado':'Ingreso registrado. Cuando el vehículo se retire, pulsa “Marcar salida”.','success'); /* Escritura automática deshabilitada para proteger las subclases del Excel original. */
+  closeModal('modal-movimiento'); await loadAllData(); showToast(id?'Ingreso actualizado':'Ingreso registrado.','success'); /* Escritura automática deshabilitada para proteger las subclases del Excel original. */
 }
 
 async function marcarSalidaVehiculo(id){
@@ -4997,9 +4997,8 @@ function renderPatios(){
   const visible=ordered.slice(0,PATIO_VISIBLE);
   tbody.innerHTML=visible.length?visible.map(m=>{
     const estado=m.fin?'<span class="badge badge-done">Salió</span>':'<span class="badge badge-pending">En patio</span>';
-    const salidaBtn=editable&&!m.fin?`<button class="btn btn-success btn-sm" onclick="marcarSalidaVehiculo(${m.id})">✓ Marcar salida</button>`:'';
-    return `<tr><td>${formatDate(m.fecha)}</td><td>${estado}</td><td><strong>${escapeHtml(m.patioRecepcion||'—')}</strong></td><td><strong>${escapeHtml(m.placa||'—')}</strong></td><td>${m.subclase}</td><td>${m.clase}</td><td>${m.tipoResiduo}</td><td title="${escapeHtml(m.descripcion)}" style="max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(m.descripcion)}</td><td>${m.vehiculo}</td><td>${escapeHtml(m.empresa)}</td><td><strong>${m.peso.toFixed(3)}</strong></td><td>${escapeHtml(m.procedencia)}</td><td>${m.gerencia}</td><td>${m.inicio||'—'}</td><td>${m.fin||'<span style="color:var(--warning);font-weight:700">Pendiente</span>'}</td><td>${m.registradoPor||'—'}</td><td style="white-space:nowrap;display:flex;gap:6px;flex-wrap:wrap">${salidaBtn}${editable?`<button class="btn btn-outline btn-sm" onclick="openMovimientoModal(${m.id})">Editar</button>`:''}${APP.user?.role==='admin'?`<button class="btn btn-sm" style="background:var(--danger);color:#fff;padding:6px 10px" onclick="deleteMovimiento(${m.id})">×</button>`:''}</td></tr>`;
-  }).join(''):`<tr><td colspan="17" style="text-align:center;padding:32px;color:var(--text-m)">No hay vehículos para los filtros seleccionados</td></tr>`;
+    return `<tr><td>${formatDate(m.fecha)}</td><td>${estado}</td><td><strong>${escapeHtml(m.patioRecepcion||'—')}</strong></td><td><strong>${escapeHtml(m.placa||'—')}</strong></td><td>${m.subclase}</td><td>${m.clase}</td><td>${m.tipoResiduo}</td><td title="${escapeHtml(m.descripcion)}" style="max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(m.descripcion)}</td><td>${m.vehiculo}</td><td>${escapeHtml(m.empresa)}</td><td><strong>${m.peso.toFixed(3)}</strong></td><td>${escapeHtml(m.procedencia)}</td><td>${m.gerencia}</td><td>${m.inicio||'—'}</td><td>${m.fin||'<span style="color:var(--warning);font-weight:700">Pendiente</span>'}</td><td>${m.registradoPor||'—'}</td></tr>`;
+  }).join(''):`<tr><td colspan="16" style="text-align:center;padding:32px;color:var(--text-m)">No hay vehículos para los filtros seleccionados</td></tr>`;
   if(controls){
     if(!ordered.length){controls.innerHTML='';}
     else{
