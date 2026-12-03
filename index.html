@@ -1903,6 +1903,7 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
             <button class="btn btn-outline btn-sm" onclick="clearPatioFilters()">Limpiar</button>
             <button class="btn btn-outline btn-sm" onclick="exportMovimientosCSV()">Exportar Excel</button>
             <button class="btn btn-primary btn-sm" onclick="actualizarControlPatios()">↻ Actualizar datos</button>
+            <span id="patio-sync-status" role="status" style="font-size:12px;color:#315b43;align-self:center">Consultando estado de sincronización…</span>
           </div>
         </div>
 
@@ -3306,7 +3307,7 @@ function loadGoogleSheetsSettingsUI(){
 
 function saveGoogleSheetsSettings(){
   if(APP.user?.role!=='admin'){showToast('Solo administración puede configurar Google Sheets','error');return;}
-  const url=document.getElementById('sheets-sync-url').value.trim(),token=document.getElementById('sheets-sync-token').value.trim(),sheet=document.getElementById('sheets-activities-sheet').value.trim()||'Actividades',movementSheet=document.getElementById('sheets-movements-sheet').value.trim()||'Movimientos_material';
+  const url=document.getElementById('sheets-sync-url').value.trim(),token=document.getElementById('sheets-sync-token').value.trim(),sheet=document.getElementById('sheets-activities-sheet').value.trim()||'Actividades',movementSheet=document.getElementById('sheets-movements-sheet').value.trim()||'Base de datos';
   if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec(?:\?.*)?$/.test(url)){showToast('Pega una URL válida de la aplicación web de Apps Script','error');return;}
   if(token.length<8){showToast('Usa un token de al menos 8 caracteres','error');return;}
   localStorage.setItem('ecoseam_sheets_url',url);localStorage.setItem('ecoseam_sheets_token',token);localStorage.setItem('ecoseam_sheets_activities_sheet',sheet);localStorage.setItem('seamx_sheets_movements_sheet',movementSheet);
@@ -4154,6 +4155,7 @@ async function doLogin() {
   if(navigator.onLine&&window.seamxSignatureDb&&userMatch.auth_user_id){try{const email=loginInput==='admin'?'admin@ecoseam.com.pe':'seamx-'+userMatch.id+'@ecoseam.com.pe';const result=await window.seamxSignatureDb.auth.signInWithPassword({email,password:passInput});if(result.data?.user&&result.data.user.id!==userMatch.auth_user_id)await window.seamxSignatureDb.auth.signOut({scope:'local'});}catch(e){console.warn('Sesión compartida no disponible');}}
   await loadAllData();
   setupUI();
+  startGoogleSheetsAutoSync();
   startPatiosAutoRefresh();
   navigateTo(getDefaultViewForRole());
 } 
@@ -4206,6 +4208,7 @@ async function restoreSession(){
     document.getElementById('page-app').style.display='flex';
     await loadAllData();
     setupUI();
+    startGoogleSheetsAutoSync();
     startPatiosAutoRefresh();
     const hashView=location.hash.replace(/^#/,'');
     const remembered=hashView||sessionStorage.getItem(SESSION_KEYS.view);
@@ -6685,10 +6688,11 @@ function parseSheetNumber(value){
   const n=Number(raw);return Number.isFinite(n)?n:0;
 }
 
+function patioSyncStatus(message){const el=document.getElementById('patio-sync-status');if(el)el.textContent=message;}
 async function syncMovimientosFromGoogleSheets(options={}){
   const silent=Boolean(options.silent);
   const cfg=getGoogleSheetsSettings();
-  if(!cfg.url||!cfg.token){if(!silent)showToast('Configura primero AppSheet / Google Sheets en Administración','warning');return false;}
+  if(!cfg.url||!cfg.token){patioSyncStatus('Drive sin configurar en este navegador');if(!silent)showToast('Configura primero AppSheet / Google Sheets en Administración','warning');return false;}
   try{
     if(!silent)showToast('Leyendo Control de patios desde Google Sheets...','success');
     const url=new URL(cfg.url);url.searchParams.set('accion','leer_movimientos');url.searchParams.set('token',cfg.token);url.searchParams.set('hoja',cfg.movementSheet);url.searchParams.set('_',Date.now());
@@ -6697,10 +6701,12 @@ async function syncMovimientosFromGoogleSheets(options={}){
     const payload=await response.json();if(payload.ok===false)throw new Error(payload.error||'El conector rechazó la solicitud');
     const rows=Array.isArray(payload)?payload:(Array.isArray(payload.filas)?payload.filas:[]);
     const records=[];const corrections=[];let skipped=0,existingLocal=0;
+    const fresh=await seamxReadAllRows('movimientos_material');if(fresh.error)throw fresh.error;
+    const current=(fresh.data||[]).map(dbMovimientoToApp);
     rows.forEach((row,index)=>{
       const externalId=sheetRowValue(row,['ID_Registro','ID Registro','ID_EXTERNO','ID SEAMX','ID','Código'])||`${cfg.movementSheet}-${index+2}`;
       const seamxId=String(externalId).match(/^SEAMX-(\d+)$/i);
-      const linkedLocal=seamxId?(APP.data.movimientos||[]).find(m=>Number(m.id)===Number(seamxId[1])):null;
+      const linkedLocal=seamxId?current.find(m=>Number(m.id)===Number(seamxId[1])):null;
       const fecha=parseSheetDate(sheetRowValue(row,['Fecha','Día']));
       const descripcion=sheetRowValue(row,['Descripción','Descripcion','Material','Detalle']);
       const peso=parseSheetNumber(sheetRowValue(row,['Peso_tn','Peso (tn)','Peso','Toneladas','Tn']));
@@ -6708,8 +6714,8 @@ async function syncMovimientosFromGoogleSheets(options={}){
       const inicio=parseSheetTime(sheetRowValue(row,['Hora_inicio','Hora inicio','Hora de ingreso','Ingreso','Inicio']));
       const fin=parseSheetTime(sheetRowValue(row,['Hora_fin','Hora fin','Hora de salida','Salida','Fin']));
       // Primero comparar el identificador original; después coincidencia unívoca de fecha, placa, peso y descripción.
-      const old=linkedLocal || (APP.data.movimientos||[]).find(m=>String(m.externalId||'')===String(externalId)) || (()=>{
-        const matches=(APP.data.movimientos||[]).filter(m=>m.fecha===fecha && sheetKey(m.placa)===sheetKey(sheetRowValue(row,['Placa'])) &&
+      const old=linkedLocal || current.find(m=>String(m.externalId||'')===String(externalId)) || (()=>{
+        const matches=current.filter(m=>m.fecha===fecha && sheetKey(m.placa)===sheetKey(sheetRowValue(row,['Placa'])) &&
           sheetKey(m.descripcion)===sheetKey(descripcion) && Math.abs(Number(m.peso||0)-peso)<0.00001);
         return matches.length===1?matches[0]:null;
       })();
@@ -6737,7 +6743,9 @@ async function syncMovimientosFromGoogleSheets(options={}){
           const sourceValue=sheetRowValue(row,aliases);
           if(sourceValue!==null&&sourceValue!==undefined&&String(sourceValue).trim()!=='')correction[field]=record[field];
         }
-        corrections.push(correction);
+        const previous={...appMovimientoToDb(old),area_ocupabilidad:old.areaOcupabilidad||null};
+        for(const key of Object.keys(correction)){if(key!=='id'&&String(correction[key]??'')===String(previous[key]??''))delete correction[key];}
+        if(Object.keys(correction).length>1)corrections.push(correction);
         existingLocal++;
       } else records.push(record);
     });
@@ -6756,6 +6764,8 @@ async function syncMovimientosFromGoogleSheets(options={}){
         throw error;
       }
     }
+    localStorage.setItem('seamx_sheets_movements_last_sync',new Date().toISOString());
+    patioSyncStatus('Drive actualizado: '+new Date().toLocaleString('es-PE')+(skipped?' · '+skipped+' filas omitidas':''));
     if(!records.length&&!corrections.length){
       if(!silent)showToast(rows.length?'Sin cambios de Control de patios':'La hoja de patios no contiene filas','warning');
       return true;
@@ -6764,21 +6774,21 @@ async function syncMovimientosFromGoogleSheets(options={}){
     await loadAllData();
     if(!silent)showToast(`${records.length} registros nuevos y ${corrections.length} registros corregidos desde Excel${skipped?` · ${skipped} filas omitidas`:''}`,'success');
     return true;
-  }catch(err){console.error(err);if(!silent)showToast('No se pudo importar Control de patios: '+(err.message||'revisa la configuración'),'error');return false;}
+  }catch(err){console.error(err);patioSyncStatus('Error de sincronización Drive: '+(err.message||'revisa configuración'));if(!silent)showToast('No se pudo importar Control de patios: '+(err.message||'revisa la configuración'),'error');return false;}
 }
 
 let SHEETS_AUTO_SYNC_TIMER=null;
 let SHEETS_AUTO_SYNC_BUSY=false;
 async function runGoogleSheetsAutoSync(){
-  if(!APP.user||SHEETS_AUTO_SYNC_BUSY)return;
+  if(!APP.user||SHEETS_AUTO_SYNC_BUSY||!navigator.onLine)return;
   const cfg=getGoogleSheetsSettings();if(!cfg.url||!cfg.token)return;
   SHEETS_AUTO_SYNC_BUSY=true;
-  try{await syncMovimientosFromGoogleSheets({silent:true});}
+  try{return await syncMovimientosFromGoogleSheets({silent:true});}
   finally{SHEETS_AUTO_SYNC_BUSY=false;}
 }
 function startGoogleSheetsAutoSync(){
   stopGoogleSheetsAutoSync();
-  const cfg=getGoogleSheetsSettings();if(!APP.user||!cfg.url||!cfg.token)return;
+  const cfg=getGoogleSheetsSettings();if(!APP.user)return;if(!cfg.url||!cfg.token){patioSyncStatus('Drive sin configurar en este navegador');return;}
   setTimeout(runGoogleSheetsAutoSync,900);
   SHEETS_AUTO_SYNC_TIMER=setInterval(runGoogleSheetsAutoSync,60000);
 }
@@ -6788,13 +6798,14 @@ async function actualizarControlPatios(options={}){
   const silent=Boolean(options.silent);
   try{
     if(!silent)showToast('Actualizando Control de patios...','success');
-    const {data,error}=await db.from('movimientos_material').select('*').order('fecha',{ascending:false}).order('id',{ascending:false});
+    if(!silent){const cfg=getGoogleSheetsSettings();if(cfg.url&&cfg.token)await runGoogleSheetsAutoSync();else patioSyncStatus('Drive sin configurar en este navegador');}
+    const {data,error}=await seamxReadAllRows('movimientos_material');
     if(error)throw error;
     APP.data.movimientos=(data||[]).map(dbMovimientoToApp);
     if(APP.currentView==='patios')renderPatios();
     if(APP.currentView==='ocupabilidad')renderOcupabilidad();
     localStorage.setItem('seamx_patios_last_refresh',new Date().toISOString());
-    if(!silent)showToast(`Datos actualizados · ${APP.data.movimientos.length} registros`,'success');
+    if(!silent)showToast(`Base de datos consultada · ${APP.data.movimientos.length} registros`,'success');
     return true;
   }catch(err){
     console.error('Error actualizando Control de patios:',err);
