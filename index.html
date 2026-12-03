@@ -5004,7 +5004,7 @@ function renderPatios(){
     if(!ordered.length){controls.innerHTML='';}
     else{
       const shown=Math.min(PATIO_VISIBLE,ordered.length),remaining=Math.max(0,ordered.length-shown);
-      controls.innerHTML=`<span>Mostrando <b>${shown}</b> de <b>${ordered.length}</b> movimientos</span><div>${remaining?`<button class="btn btn-outline btn-sm" onclick="showMorePatioMovimientos()">Mostrar 10 siguientes</button>`:''}${shown>10?`<button class="btn btn-outline btn-sm" onclick="collapsePatioMovimientos()">Volver a los 10 recientes</button>`:''}</div>`;
+      controls.innerHTML=`<span>Mostrando <b>${shown}</b> de <b>${ordered.length}</b> movimientos</span><div>${remaining?`<button class="btn btn-outline btn-sm" onclick="showMorePatioMovimientos()">Mostrar 50 siguientes</button>`:''}${shown>50?`<button class="btn btn-outline btn-sm" onclick="collapsePatioMovimientos()">Volver a los 10 recientes</button>`:''}</div>`;
     }
   }
   renderPatioOperationalView(data);
@@ -5333,9 +5333,9 @@ async function deleteOcupabilidadEvacuacion(id){
   }
   await loadAllData();showToast('Evacuación eliminada','warning');
 }
-let OCC_EVAC_VISIBLE=10;
-function showMoreOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE+=10;renderOcupabilidadEvacuaciones();}
-function collapseOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE=10;renderOcupabilidadEvacuaciones();document.getElementById('occ-auto-evac-table')?.scrollIntoView({behavior:'smooth',block:'start'});}
+let OCC_EVAC_VISIBLE=50;
+function showMoreOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE+=50;renderOcupabilidadEvacuaciones();}
+function collapseOcupabilidadEvacuaciones(){OCC_EVAC_VISIBLE=50;renderOcupabilidadEvacuaciones();document.getElementById('occ-auto-evac-table')?.scrollIntoView({behavior:'smooth',block:'start'});}
 function renderOcupabilidadEvacuaciones(){
   const tbody=document.getElementById('tbody-ocupabilidad-evacuaciones'),controls=document.getElementById('occ-evac-list-controls');if(!tbody)return;
   const rows=[...(APP.data.ocupabilidadEvacuaciones||[])].filter(isEvacuacionPatio4388).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))||Number(b.id)-Number(a.id));
@@ -5357,7 +5357,7 @@ function renderOcupabilidadEvacuaciones(){
   if(controls){
     if(!rows.length){controls.innerHTML='';return;}
     const shown=Math.min(OCC_EVAC_VISIBLE,rows.length),remaining=Math.max(0,rows.length-shown);
-    controls.innerHTML=`<span>Mostrando <b>${shown}</b> de <b>${rows.length}</b> evacuaciones</span><div>${remaining?`<button class="btn btn-outline btn-sm" onclick="showMoreOcupabilidadEvacuaciones()">Mostrar 10 siguientes</button>`:''}${shown>10?`<button class="btn btn-outline btn-sm" onclick="collapseOcupabilidadEvacuaciones()">Volver a las 10 recientes</button>`:''}</div>`;
+    controls.innerHTML=`<span>Mostrando <b>${shown}</b> de <b>${rows.length}</b> evacuaciones</span><div>${remaining?`<button class="btn btn-outline btn-sm" onclick="showMoreOcupabilidadEvacuaciones()">Mostrar 10 siguientes</button>`:''}${shown>10?`<button class="btn btn-outline btn-sm" onclick="collapseOcupabilidadEvacuaciones()">Volver a las 50 recientes</button>`:''}</div>`;
   }
 }
 
@@ -7713,8 +7713,8 @@ async function seamxSafeAnalyze(){
  finally{seamxSafe.busy=false}
 }
 </script>
-<script src="liderazgo.js?v=20261202-sync3"></script>
-<script src="firmas-liderazgo.js?v=20261202-sync3"></script>
+<script src="liderazgo.js?v=20261203-delete1"></script>
+<script src="firmas-liderazgo.js?v=20261203-delete1"></script>
 <script src="seamx-extras.js?v=20261103-fix-runtime-v1"></script>
 <script defer src="seamx-ac07.js?v=20261030-formulario-sincache-v5"></script>
 <style>
@@ -8074,9 +8074,12 @@ table{border-collapse:collapse}
 </script>
 <style>
 #view-opsdashboard > :not(#seamx-powerbi-report){display:none!important}
-#seamx-powerbi-report{width:100%;min-width:0}
-#seamx-powerbi-report iframe{width:100%;height:calc(100dvh - 150px);min-height:420px;border:0;background:#fff;border-radius:8px}
-#seamx-powerbi-report .pbi-toolbar{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:13px}
+body #view-opsdashboard[style*="block"]{height:calc(100dvh - 78px)!important;min-height:0!important;padding:0!important;margin:0!important;overflow:hidden!important;gap:0!important;max-width:none!important}
+#seamx-powerbi-report{position:relative;width:100%;height:100%;flex:1;min-height:0;min-width:0;background:#fff;overflow:hidden}
+#seamx-powerbi-report iframe{display:block;width:100%;height:100%;min-height:0;border:0;border-radius:0}
+#seamx-powerbi-report:fullscreen{width:100vw;height:100dvh}
+#seamx-pbi-fullscreen{position:absolute;top:8px;right:8px;z-index:5;opacity:.3;background:#fff;color:#17472f;border:1px solid #81988b;border-radius:5px;padding:6px 9px;cursor:pointer;font-size:20px;line-height:1}
+#seamx-pbi-fullscreen:hover,#seamx-pbi-fullscreen:focus-visible{opacity:1}
 </style>
 <script>
 (function(){
@@ -8085,12 +8088,11 @@ table{border-collapse:collapse}
   const root=document.getElementById('view-opsdashboard');if(!root)return;
   if(root.querySelector('#seamx-powerbi-report'))return;
   const panel=document.createElement('section');panel.id='seamx-powerbi-report';
-  const toolbar=document.createElement('div');toolbar.className='pbi-toolbar';
-  for(const [label,href] of [['Abrir Power BI',url],['SharePoint','https://ecoseamadm.sharepoint.com/sites/Operaciones']]){
-    const a=document.createElement('a');a.textContent=label;a.href=href;a.target='_blank';a.rel='noopener noreferrer';toolbar.appendChild(a);
-  }
   const frame=document.createElement('iframe');frame.title='Reporte operativo ambiental - Power BI';frame.src=url;frame.allowFullscreen=true;
-  panel.append(toolbar,frame);root.prepend(panel);
+  const button=document.createElement('button');button.id='seamx-pbi-fullscreen';button.type='button';button.textContent='⛶';button.title='Pantalla completa (Esc para salir)';button.setAttribute('aria-label',button.title);
+  button.onclick=async()=>{try{if(document.fullscreenElement===panel)await document.exitFullscreen();else await panel.requestFullscreen();}catch(e){console.warn(e);alert('El navegador no permite pantalla completa.');}};
+  document.addEventListener('fullscreenchange',()=>{const active=document.fullscreenElement===panel;button.setAttribute('aria-pressed',String(active));button.title=active?'Salir de pantalla completa (Esc)':'Pantalla completa (Esc para salir)';button.setAttribute('aria-label',button.title);});
+  panel.append(frame,button);root.prepend(panel);
  };
 })();
 </script></body>
