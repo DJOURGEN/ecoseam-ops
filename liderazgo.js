@@ -164,15 +164,29 @@ window.seamxLeadEdit=function(id){
  read('lead-eval-tab').hidden=false;read('lead-report-tab').hidden=true;seamxLeadScore();read('lead-eval-tab').scrollIntoView({behavior:'smooth'});
 };
 
-window.seamxLeadDelete=function(id){
- if(!['admin','gerencia','jefatura'].includes(APP.user?.role))return alert('No tienes permiso para eliminar evaluaciones.');
+window.seamxLeadDelete=async function(id){
+ if(!isEvaluator())return alert('No tienes permiso para eliminar evaluaciones.');
  const r=get().find(x=>String(x.id)===String(id));if(!r)return alert('No se encontró la evaluación.');
- if(r.dbId)return alert('Registro centralizado: eliminación bloqueada para conservar la trazabilidad.');
- if(!confirm('¿Eliminar la evaluación de '+r.supervisor+' del '+r.fecha+'? Esta acción no se puede deshacer en este navegador.'))return;
- records=get().filter(x=>String(x.id)!==String(id));
- if(!persist())return;
+ if(!confirm('¿Eliminar la evaluación de '+r.supervisor+' del '+r.fecha+'? Esta acción es definitiva y elimina también la solicitud de firma asociada.'))return;
+ if(busy)return alert('Hay una sincronización en curso. Intenta nuevamente.');
+ if(r.dbId){
+   busy=true;
+   try{
+     const client=await authorized();if(!client)return alert('Habilita tu sesión en el panel de firmas para eliminar.');
+     const result=await client.functions.invoke('seamx-liderazgo-sync',{body:{op:'delete',evaluacion_id:r.dbId}});
+     if(result.error||!result.data?.ok)throw Error('No se pudo eliminar el registro centralizado.');
+     const remaining=local().filter(x=>!(x.id===r.clientId&&x.evaluator_login===r.evaluator_login));
+     localStorage.setItem(LS,JSON.stringify(remaining));
+     remote=remote.filter(x=>String(x.dbId)!==String(r.dbId));
+     records=get();
+   }catch(e){alert(e.message);return;}finally{busy=false;}
+ }else{
+   records=get().filter(x=>String(x.id)!==String(id));
+   if(!persist())return;
+ }
  if(editing===id)editing=null;
  seamxLeadRender();
+ if(r.dbId)await syncHistory();
 };
 window.seamxLeadVerify=function(id){if(!isEvaluator())return;const x=records.find(r=>r.id===id);if(!x)return;if(x.dbId)return alert('La verificación centralizada aún no está habilitada.');if(!x.commitment)return alert('No existe compromiso asociado.');if(!confirm('¿Se verificó la implementación efectiva del compromiso en campo?'))return;x.verified=true;x.verifiedAt=new Date().toISOString();persist();seamxLeadRender()};
 function grouped(){const map={};records.forEach(r=>{const n=r.supervisor||'Sin identificar';(map[n]??=[]).push(r)});return Object.entries(map).sort((a,b)=>a[0].localeCompare(b[0]))}
