@@ -1891,7 +1891,37 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
 
         
 
-        <div class="card" style="margin-bottom:20px">
+        <div class="card" id="hdpe-weight" style="margin-bottom:20px;padding:16px">
+<details><summary style="cursor:pointer;font-weight:800">SEAMX Weight · Calculadora HDPE</summary>
+<div style="margin-top:12px">
+<div class="page-subtitle">Estimación de peso para tuberías de pared sólida, vacías y sin accesorios.</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0">
+<label>Zona<select class="filter-select" data-h="zone"><option>Zona 2</option><option>Zona 3</option></select></label>
+<label>Diámetro exterior<input class="filter-select" data-h="d" type="number" min="0" step="any" placeholder="630"></label>
+<label>Unidad<select class="filter-select" data-h="unit"><option value="1">mm</option><option value="25.4">Pulgadas reales</option></select></label>
+<label>Longitud (m)<input class="filter-select" data-h="l" type="number" min="0" step="any" placeholder="12"></label>
+<label>Método<select class="filter-select" data-h="mode"><option value="sdr">SDR</option><option value="e">Espesor medido (mm)</option></select></label>
+<label><span data-h="elabel">SDR</span><input class="filter-select" data-h="e" type="number" min="0" step="any" placeholder="17"></label>
+<label>Cantidad<input class="filter-select" data-h="n" type="number" min="1" step="1" value="1"></label>
+<label>Densidad (kg/m³)<input class="filter-select" data-h="rho" type="number" min="1" step="any" value="950"></label>
+</div>
+<div data-h="result" aria-live="polite" style="font-weight:700;padding:12px;background:#eaf4ef;color:#174b35;border-radius:8px"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn btn-primary btn-sm" data-h="add">Agregar al lote</button><button type="button" class="btn btn-outline btn-sm" data-h="csv">Exportar CSV (Excel)</button><button type="button" class="btn btn-outline btn-sm" data-h="clear">Limpiar lote</button></div>
+<div style="overflow:auto"><table style="width:100%;font-size:12px"><thead><tr><th>Zona</th><th>Ø ext. mm</th><th>Espesor mm</th><th>L (m)</th><th>Unid.</th><th>kg/m</th><th>Total kg</th><th></th></tr></thead><tbody data-h="rows"></tbody></table></div>
+<div data-h="total" style="font-size:20px;font-weight:800;margin:12px 0"></div>
+<p style="font-size:12px;color:#986500">Peso referencial. No incluye agua, barro, mineral ni accesorios. No autoriza maniobras ni sustituye la verificación de capacidad de equipos o pesaje oficial. El lote permanece solo en esta sesión y no modifica los KPI.</p>
+</div></details></div>
+<script>
+(function(){
+const root=document.getElementById('hdpe-weight'), q=k=>root.querySelector('[data-h="'+k+'"]'), v=k=>Number(q(k).value), f=x=>x.toLocaleString('es-PE',{maximumFractionDigits:2,minimumFractionDigits:2});
+let rows=[];
+function calc(){const d=v('d')*v('unit'),l=v('l'),n=v('n'),rho=v('rho'),e=q('mode').value==='sdr'?d/v('e'):v('e');if(![d,l,n,rho,e].every(Number.isFinite)||d<=0||l<=0||n<1||!Number.isInteger(n)||rho<=0||e<=0||2*e>=d)return null;const kgm=Math.PI*rho*e*(d-e)/1e6,total=kgm*l*n;if(!Number.isFinite(total))return null;return {zone:q('zone').value,d,e,l,n,rho,kgm,total};}
+function render(){const a=calc();q('result').textContent=a?'Espesor: '+f(a.e)+' mm · '+f(a.kgm)+' kg/m · '+f(a.kgm*a.l)+' kg/unidad · Total: '+f(a.total)+' kg':'Ingrese diámetro, longitud y SDR o espesor válidos.';q('add').disabled=!a;q('rows').replaceChildren();rows.forEach((r,i)=>{const tr=document.createElement('tr');[r.zone,f(r.d),f(r.e),f(r.l),r.n,f(r.kgm),f(r.total)].forEach(x=>{const td=tr.insertCell();td.textContent=x;});const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent='Quitar';b.onclick=()=>{rows.splice(i,1);render();};tr.insertCell().append(b);q('rows').append(tr);});const total=rows.reduce((a,r)=>a+r.total,0);q('total').textContent='Lote: '+f(total)+' kg / '+f(total/1000)+' t';q('csv').disabled=!rows.length;}
+root.addEventListener('input',render);q('mode').addEventListener('change',()=>{q('elabel').textContent=q('mode').value==='sdr'?'SDR':'Espesor (mm)';q('e').value='';q('e').placeholder=q('mode').value==='sdr'?'17':'37';render();});q('add').onclick=()=>{const a=calc();if(a){rows.push(a);render();}};q('clear').onclick=()=>{if(rows.length&&confirm('¿Limpiar lote HDPE?')){rows=[];render();}};
+q('csv').onclick=()=>{const lines=['Zona;Diametro exterior mm;Espesor mm;Longitud m;Cantidad;Densidad kg/m3;kg/m;Peso estimado kg',...rows.map(r=>[r.zone,r.d,r.e,r.l,r.n,r.rho,r.kgm,r.total].map(x=>typeof x==='number'?x.toFixed(3).replace('.',','):x).join(';'))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='SEAMX_HDPE.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};render();
+})();
+</script>
+<div class="card" style="margin-bottom:20px">
           <div class="filters" style="padding:0;margin:0">
             <div class="form-group" style="margin:0"><label class="form-label">Desde</label><input type="date" class="filter-select" id="patio-desde" onchange="PATIO_VISIBLE=10;renderPatios()"></div>
             <div class="form-group" style="margin:0"><label class="form-label">Hasta</label><input type="date" class="filter-select" id="patio-hasta" onchange="PATIO_VISIBLE=10;renderPatios()"></div>
