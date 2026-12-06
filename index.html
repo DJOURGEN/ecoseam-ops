@@ -1891,34 +1891,42 @@ body.seamx-antamina #view-actividades .activity-team-row{background:#f5fbf8;bord
 
         
 
-        <div class="card" id="hdpe-weight" style="margin-bottom:20px;padding:16px">
-<details><summary style="cursor:pointer;font-weight:800">SEAMX Weight · Calculadora HDPE</summary>
-<div style="margin-top:12px">
-<div class="page-subtitle">Estimación de peso para tuberías de pared sólida, vacías y sin accesorios.</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0">
-<label>Zona<select class="filter-select" data-h="zone"><option>Zona 2</option><option>Zona 3</option></select></label>
-<label>Diámetro exterior<input class="filter-select" data-h="d" type="number" min="0" step="any" placeholder="630"></label>
-<label>Unidad<select class="filter-select" data-h="unit"><option value="1">mm</option><option value="25.4">Pulgadas reales</option></select></label>
-<label>Longitud (m)<input class="filter-select" data-h="l" type="number" min="0" step="any" placeholder="12"></label>
-<label>Método<select class="filter-select" data-h="mode"><option value="sdr">SDR</option><option value="e">Espesor medido (mm)</option></select></label>
-<label><span data-h="elabel">SDR</span><input class="filter-select" data-h="e" type="number" min="0" step="any" placeholder="17"></label>
-<label>Cantidad<input class="filter-select" data-h="n" type="number" min="1" step="1" value="1"></label>
-<label>Densidad (kg/m³)<input class="filter-select" data-h="rho" type="number" min="1" step="any" value="950"></label>
-</div>
-<div data-h="result" aria-live="polite" style="font-weight:700;padding:12px;background:#eaf4ef;color:#174b35;border-radius:8px"></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button type="button" class="btn btn-primary btn-sm" data-h="add">Agregar al lote</button><button type="button" class="btn btn-outline btn-sm" data-h="csv">Exportar CSV (Excel)</button><button type="button" class="btn btn-outline btn-sm" data-h="clear">Limpiar lote</button></div>
-<div style="overflow:auto"><table style="width:100%;font-size:12px"><thead><tr><th>Zona</th><th>Ø ext. mm</th><th>Espesor mm</th><th>L (m)</th><th>Unid.</th><th>kg/m</th><th>Total kg</th><th></th></tr></thead><tbody data-h="rows"></tbody></table></div>
-<div data-h="total" style="font-size:20px;font-weight:800;margin:12px 0"></div>
-<p style="font-size:12px;color:#986500">Peso referencial. No incluye agua, barro, mineral ni accesorios. No autoriza maniobras ni sustituye la verificación de capacidad de equipos o pesaje oficial. El lote permanece solo en esta sesión y no modifica los KPI.</p>
-</div></details></div>
+        <div id="hdpe-weight" style="margin-bottom:14px">
+<button type="button" class="btn btn-outline" data-h="open">▣ Calculadora HDPE</button>
+<dialog data-h="modal" style="border:0;border-radius:18px;padding:0;width:min(760px,94vw);max-width:94vw;max-height:90dvh;overflow:auto;background:#fff;color:#20362d;box-shadow:0 20px 80px #0005" aria-labelledby="hdpe-title">
+<style>#hdpe-weight dialog::backdrop{background:#13251dcc}#hdpe-weight .hw-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}#hdpe-weight .hw-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}#hdpe-weight label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:650}#hdpe-weight input,#hdpe-weight select{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid #cedbd3;border-radius:8px;background:#fff;color:#20362d}#hdpe-weight .hw-result{padding:12px;background:#edf5f0;border-radius:10px}#hdpe-weight .hw-result strong{display:block;font-size:20px;color:#176342;overflow-wrap:anywhere}#hdpe-weight .hw-result small{font-size:11px;color:#536b5c}@media(max-width:580px){#hdpe-weight .hw-grid{grid-template-columns:1fr}}</style>
+<div style="padding:16px 20px;background:#174c37;color:white;display:flex;align-items:center;justify-content:space-between;gap:12px"><div><small>SEAMX WEIGHT</small><div id="hdpe-title" style="font-size:20px;font-weight:800">Calculadora HDPE</div></div><button type="button" data-h="close" aria-label="Cerrar calculadora" style="border:0;border-radius:8px;background:#ffffff25;color:white;font-size:24px;padding:4px 12px;cursor:pointer">×</button></div>
+<div style="padding:18px">
+<div class="hw-grid">
+<div style="background:#f2f6f3;border-radius:12px;padding:12px;align-self:start">
+<svg viewBox="0 0 320 220" width="100%" role="img" aria-label="Esquema de tubería con diámetro exterior D, longitud L y espesor e">
+<defs><marker id="hw-arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#397f64"/></marker></defs>
+<path d="M83 55H251A32 58 0 0 1 251 171H83Z" fill="#34454a" stroke="#203139"/><ellipse cx="83" cy="113" rx="38" ry="58" fill="#75858a" stroke="#263b40"/><ellipse data-h="hole" cx="83" cy="113" rx="33" ry="50" fill="#18282d" stroke="#b3c0bd"/>
+<g stroke="#397f64" stroke-width="1.4" fill="none"><path d="M83 49V25M251 49V25M83 32H251" marker-end="url(#hw-arrow)"/><path d="M251 32H83" marker-end="url(#hw-arrow)"/><path d="M42 55H18M42 171H18M24 57V169" marker-start="url(#hw-arrow)" marker-end="url(#hw-arrow)"/><path d="M83 57L122 78H174"/></g>
+<g fill="#245641" font-size="12" font-weight="700"><text x="167" y="20" text-anchor="middle">L · Longitud</text><text data-h="svg-l" x="167" y="46" text-anchor="middle"></text><text x="13" y="113" transform="rotate(-90 13 113)" text-anchor="middle">D · Diámetro exterior</text><text x="177" y="82">e · Espesor</text><text data-h="svg-e" x="177" y="98"></text><text data-h="svg-d" x="83" y="190" text-anchor="middle"></text></g>
+<text x="160" y="210" text-anchor="middle" fill="#536b5c" font-size="11">SDR = D / e · Esquema referencial</text></svg>
+<p style="font-size:11px;margin:4px 0;color:#536b5c">Mide el diámetro exterior y el espesor de pared, o identifica el SDR impreso en la tubería.</p></div>
+<div class="hw-fields">
+<label>Diámetro exterior<input data-h="d" type="number" min="0" step="any" placeholder="630"></label>
+<label>Unidad<select data-h="unit"><option value="1">mm</option><option value="25.4">Pulgadas reales</option></select></label>
+<label>Longitud (m)<input data-h="l" type="number" min="0" step="any" placeholder="12"></label>
+<label>Cantidad<input data-h="n" type="number" min="1" step="1" value="1"></label>
+<label>Método<select data-h="mode"><option value="sdr">Por SDR</option><option value="e">Por espesor</option></select></label>
+<label><span data-h="elabel">SDR</span><input data-h="e" type="number" min="0" step="any" placeholder="17" list="hw-sdr"><datalist id="hw-sdr"><option value="9"><option value="11"><option value="13.6"><option value="17"><option value="21"><option value="26"><option value="33"></datalist></label>
+<label style="grid-column:1/-1">Densidad (kg/m³)<input data-h="rho" type="number" min="1" step="any" value="950"><small style="font-weight:400;color:#536b5c">Valor referencial editable según ficha técnica; PE80 y PE100 no determinan una densidad única.</small></label>
+</div></div>
+<div class="hw-fields" style="margin-top:16px" aria-live="polite"><div class="hw-result"><small>Espesor de pared</small><strong data-h="re">—</strong></div><div class="hw-result"><small>Peso por metro</small><strong data-h="rm">—</strong></div><div class="hw-result"><small>Peso por tubería</small><strong data-h="ru">—</strong></div><div class="hw-result" style="background:#dceee3"><small>Peso total estimado</small><strong data-h="rt">—</strong><small data-h="tn"></small></div></div>
+<p data-h="status" style="font-size:12px;margin:10px 0"></p><p style="font-size:11px;color:#986500">Estimación para HDPE de pared sólida, vacío y sin accesorios. No sustituye pesaje oficial ni verificación de capacidad para maniobras.</p>
+<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn btn-outline btn-sm" data-h="reset">Reiniciar</button><button type="button" class="btn btn-primary btn-sm" data-h="done">Cerrar</button></div>
+</div></dialog></div>
 <script>
 (function(){
-const root=document.getElementById('hdpe-weight'), q=k=>root.querySelector('[data-h="'+k+'"]'), v=k=>Number(q(k).value), f=x=>x.toLocaleString('es-PE',{maximumFractionDigits:2,minimumFractionDigits:2});
-let rows=[];
-function calc(){const d=v('d')*v('unit'),l=v('l'),n=v('n'),rho=v('rho'),e=q('mode').value==='sdr'?d/v('e'):v('e');if(![d,l,n,rho,e].every(Number.isFinite)||d<=0||l<=0||n<1||!Number.isInteger(n)||rho<=0||e<=0||2*e>=d)return null;const kgm=Math.PI*rho*e*(d-e)/1e6,total=kgm*l*n;if(!Number.isFinite(total))return null;return {zone:q('zone').value,d,e,l,n,rho,kgm,total};}
-function render(){const a=calc();q('result').textContent=a?'Espesor: '+f(a.e)+' mm · '+f(a.kgm)+' kg/m · '+f(a.kgm*a.l)+' kg/unidad · Total: '+f(a.total)+' kg':'Ingrese diámetro, longitud y SDR o espesor válidos.';q('add').disabled=!a;q('rows').replaceChildren();rows.forEach((r,i)=>{const tr=document.createElement('tr');[r.zone,f(r.d),f(r.e),f(r.l),r.n,f(r.kgm),f(r.total)].forEach(x=>{const td=tr.insertCell();td.textContent=x;});const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent='Quitar';b.onclick=()=>{rows.splice(i,1);render();};tr.insertCell().append(b);q('rows').append(tr);});const total=rows.reduce((a,r)=>a+r.total,0);q('total').textContent='Lote: '+f(total)+' kg / '+f(total/1000)+' t';q('csv').disabled=!rows.length;}
-root.addEventListener('input',render);q('mode').addEventListener('change',()=>{q('elabel').textContent=q('mode').value==='sdr'?'SDR':'Espesor (mm)';q('e').value='';q('e').placeholder=q('mode').value==='sdr'?'17':'37';render();});q('add').onclick=()=>{const a=calc();if(a){rows.push(a);render();}};q('clear').onclick=()=>{if(rows.length&&confirm('¿Limpiar lote HDPE?')){rows=[];render();}};
-q('csv').onclick=()=>{const lines=['Zona;Diametro exterior mm;Espesor mm;Longitud m;Cantidad;Densidad kg/m3;kg/m;Peso estimado kg',...rows.map(r=>[r.zone,r.d,r.e,r.l,r.n,r.rho,r.kgm,r.total].map(x=>typeof x==='number'?x.toFixed(3).replace('.',','):x).join(';'))];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='SEAMX_HDPE.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};render();
+const root=document.getElementById('hdpe-weight'),q=k=>root.querySelector('[data-h="'+k+'"]'),v=k=>Number(q(k).value),f=x=>x.toLocaleString('es-PE',{maximumFractionDigits:2,minimumFractionDigits:2}),modal=q('modal');
+function render(){const d=v('d')*v('unit'),l=v('l'),n=v('n'),rho=v('rho'),e=q('mode').value==='sdr'?d/v('e'):v('e'),m=Math.PI*rho*e*(d-e)/1e6,t=m*l*n,ok=[d,l,n,rho,e,m,t].every(Number.isFinite)&&d>0&&l>0&&n>=1&&Number.isInteger(n)&&rho>0&&e>0&&2*e<d;
+q('re').textContent=ok?f(e)+' mm':'—';q('rm').textContent=ok?f(m)+' kg/m':'—';q('ru').textContent=ok?f(m*l)+' kg':'—';q('rt').textContent=ok?f(t)+' kg':'—';q('tn').textContent=ok?f(t/1000)+' t':'';q('status').textContent=ok?'Cálculo instantáneo · No se almacena información.':'Ingrese dimensiones y cantidades válidas.';q('svg-d').textContent=d>0&&Number.isFinite(d)?f(d)+' mm':'';q('svg-l').textContent=l>0&&Number.isFinite(l)?f(l)+' m':'';const geo=Number.isFinite(e)&&e>0&&2*e<d;q('svg-e').textContent=geo?f(e)+' mm':'';q('hole').setAttribute('rx',geo?38*(1-2*e/d):33);q('hole').setAttribute('ry',geo?58*(1-2*e/d):50);}
+function mode(){const s=q('mode').value==='sdr';q('elabel').textContent=s?'SDR':'Espesor (mm)';q('e').placeholder=s?'17':'37';if(s)q('e').setAttribute('list','hw-sdr');else q('e').removeAttribute('list');}
+function reset(){q('d').value='';q('l').value='';q('n').value='1';q('rho').value='950';q('unit').value='1';q('mode').value='sdr';q('e').value='';mode();render();}
+root.addEventListener('input',render);root.addEventListener('change',render);q('mode').addEventListener('change',()=>{q('e').value='';mode();render();});q('open').onclick=()=>{reset();modal.showModal();};q('close').onclick=q('done').onclick=()=>modal.close();q('reset').onclick=reset;modal.addEventListener('close',reset);modal.addEventListener('click',ev=>{if(ev.target===modal){const r=modal.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)modal.close();}});reset();
 })();
 </script>
 <div class="card" style="margin-bottom:20px">
