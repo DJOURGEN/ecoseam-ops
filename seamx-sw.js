@@ -1,8 +1,9 @@
-const CACHE_NAME = 'seamx-shell-20261106-liderazgo-radar-v1';
+const CACHE_NAME = 'seamx-shell-20261231-css-base-v1';
 
 const CORE_ASSETS = [
   './',
   './index.html',
+  './assets/css/base.css',
   './logo-ecoseam.png',
   './manifest.json',
   './liderazgo.js',

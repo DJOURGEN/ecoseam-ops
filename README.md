@@ -1,34 +1,25 @@
-# ECOSEAM Operations — Sistema de Gestión Operativa
+# SEAMX · Toda la operación en un solo lugar
 
-**Ecología y Servicios Ambientales S.A.C. (ECOSEAM)**  
-PWA para registro de actividades, restricciones operativas y dashboard gerencial.
+Plataforma de gestión operativa de ECOSEAM. Aplicación web progresiva (PWA) basada en HTML, CSS y JavaScript, con integración de Supabase, servicios de informes y bibliotecas web.
 
-## 🚀 Acceso rápido
-Abrir `index.html` en el navegador o instalar como app en el celular (PWA).
+## Estructura
 
-**Login:** Ingresa tu nombre de usuario asignado por el administrador.  
-Usuarios de prueba predefinidos: `juan.perez`, `maria.garcia`, `carlos.lopez`, `r.torres`, `a.castro`, `admin`
+- `index.html`: inicio, vistas, scripts de aplicación y estilos específicos aún integrados.
+- `assets/css/base.css`: estilos base de la interfaz, separados de `index.html` en la preparación técnica del 31/12/2026.
+- `liderazgo.js`, `firmas-liderazgo.js`, `seamx-ac07.js`, `seamx-extras.js`: módulos JavaScript complementarios.
+- `seamx-sw.js` y `manifest.json`: PWA y caché de recursos.
+- `supabase/functions/`: código de funciones del backend.
+- `netlify.toml`: configuración de publicación estática.
 
-## 📋 Roles
-| Rol | Acceso |
-|---|---|
-| **Operador** | Registro de actividades propias |
-| **Supervisor** | Dashboard + actividades + restricciones + revisión |
-| **Gerencia** | Dashboard + reportes (solo lectura) |
-| **Administrador** | Todo + gestión de usuarios |
+## Desarrollo
 
-## 🌿 Tecnología
-- PWA (Progressive Web App) — funciona sin internet
-- HTML/CSS/JS puro — sin dependencias externas
-- Instalable en Android e iOS como app nativa
+Para revisar la interfaz, servir el directorio mediante un servidor HTTP local (por ejemplo, `python -m http.server 8080`). El sistema puede conectar a servicios operativos según su configuración: no registrar, editar ni eliminar datos reales en pruebas. Usar un entorno de pruebas autorizado antes de validar funciones que escriben datos.
 
-## 📦 Despliegue en GitHub Pages
-1. Subir estos archivos al repositorio
-2. Ir a **Settings → Pages → Branch: main → Save**
-3. URL pública: `https://TU-ORG.github.io/ecoseam-ops/`
+La publicación debe realizarse tras revisar y aprobar los cambios. No versionar secretos, contraseñas, respaldos de bases de datos ni claves privadas.
 
-## 🔗 Backend recomendado
-Ver `DOCUMENTACION.md` para integración con Supabase + Power BI.
+## Documentación
 
----
-*ECOSEAM Operations v1.1 — Gestión operativa ambiental*
+- [Guía técnica y mapa de módulos](docs/GUIA_TECNICA.md)
+- [Lista de verificación para la entrega](docs/VALIDACION_ENTREGA.md)
+
+La preparación no equivale a una migración de titularidad ni a la validación de servicios en producción.
